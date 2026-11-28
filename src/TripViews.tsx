@@ -1,128 +1,82 @@
-import { useMemo, useState } from 'react'
-import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { ArrowUpRight, CalendarDays, CalendarPlus, Check, ChevronRight, Clipboard, Download, ImagePlus, Link2, MapPin, Navigation, Plane, Plus, Share, SlidersHorizontal, Sparkles } from 'lucide-react'
-import { coverFor, images, me, uid, type Poll, type Trip } from './data'
-import { Avatar, AvatarStack, Badge, Cover, External, Header, calendarUrl, dates, dayName, downloadCalendar, flights, googleSearch, readPhoto, statusOf, timeLabel } from './ui'
-import { budgetSummary, highestEstimate, money, packingSuggestions } from './planning'
-import { PollCard, cast, patchPoll, planB, SingleInput, suggestOption, type PlannerProps } from './Planner'
+import { useState } from 'react'
+import { differenceInCalendarDays, format, parseISO } from 'date-fns'
+import { ArrowUpRight, CalendarDays, CalendarPlus, Check, ChevronRight, Clipboard, Hotel, Link2, Map, MapPin, Navigation, Plane, Plus, Share, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { images, uid, type Person, type Poll, type Trip } from './data'
+import { Avatar, AvatarStack, Badge, Cover, External, Header, calendarUrl, dates, dayName, googleSearch, statusOf, timeLabel } from './ui'
+import { editOwnArrival, addDateOption, TripForm } from './Logistics'
+import { isDatePoll, isOpenPoll, monthLabel } from './tripDetails'
+import { starterItinerary, budgetSummary, highestEstimate, money, packingSuggestions } from './planning'
+import { PollCard, cast, mapSheet, patchPoll, planB, SingleInput, suggestOption, type PlannerProps } from './Planner'
 
-export type TripProps = PlannerProps & { share: (mode: 'join' | 'view') => Promise<void>; isOrganizer: boolean; saveBudget: (value: string) => void; profileCity: string; roster?: Trip['people']; onAvailability?: (day: string, state?: 'free' | 'maybe' | 'busy') => void; availabilityCounts?: Record<string, {free: number; maybe: number; busy: number}>; memberAvailability?: Record<string, NonNullable<Trip['availability']>> }
-export function Overview({ trip, change, open, notify, go, share, isOrganizer, profileCity, onAvailability, availabilityCounts, memberAvailability }: TripProps) {
+export type TripProps = PlannerProps & {
+  share: (mode: 'join' | 'view') => Promise<void>; isOrganizer: boolean; isInitiator: boolean;
+  saveBudget: (value: string) => void; profileCity: string; setHost: (person: Person, enabled: boolean) => void;
+}
+export function Overview({ trip, change, open, notify, go, share, isOrganizer, budget }: TripProps) {
   const status = statusOf(trip)
-  const publish = () => {
-    if (!trip.destination || !trip.start || !trip.end) { open('Choose dates and a destination', close => <TripForm trip={trip} save={update => { change(update); close() }} />); return }
-    change(current => ({ ...current, status: 'Confirmed' })); notify('Trip locked in.')
+  const route = '/trip/' + trip.id
+  const edit = () => open('Edit trip details', close => <TripForm trip={trip} editStay={() => go(route + '/stay')} save={update => { change(update); notify('Trip updated.'); close() }} />)
+  const startPlanning = () => {
+    const draft = trip.items.some(item => item.day >= 0) ? [] : starterItinerary(trip, budget)
+    change(current => current.status === 'Idea' ? { ...current, status: 'Planning', items: current.items.some(item => item.day >= 0) ? current.items : [...current.items, ...draft] } : current)
+    notify('Trip moved to Planning.')
   }
   return <div className="stack">
     <div className={'card cover-card ' + (status === 'Confirmed' ? 'confirmed-cover' : '')}><Cover photos={trip.cover} /></div>
-    <div className="row-between"><div><p><strong>{trip.destination || 'Destination TBD'}</strong></p><p className="muted">{dates(trip)}</p></div><Badge status={status} /></div>
-    <AvatarStack people={trip.people} onClick={() => go('/trip/' + trip.id + '/people')} />
-    <div className="button-row">
-      {status === 'Happening' && <button className="primary" onClick={() => go('/trip/' + trip.id + '/today')}>Open today’s plan</button>}
-      {['Planning', 'Idea'].includes(status) && isOrganizer && <button className="rose" onClick={publish}>Lock it in</button>}
-      <button className="btn-outline" onClick={() => go('/trip/' + trip.id + '/plan')}>Open itinerary</button>
-      <button className="btn-outline" onClick={() => void share('join')}><Share size={17} /> Invite friends</button>
-    </div>
-    <section className="card compact stack"><h3>Decisions</h3>
-      {([['Destination', trip.destination], ['Dates', trip.start ? dates(trip) : ''], ['Stay', trip.stay], ['Travel', trip.flightBudget]] as [string, string | undefined][]).map(([label, value]) => <div className="row-between rule" key={label}><span>{label}</span><strong className={value ? 'success-text' : 'muted'}>{value ? <><Check size={16} className="inline-icon" /> {value}</> : 'Still open'}</strong></div>)}
-      {isOrganizer && <button className="text-button" onClick={() => open('Edit trip', close => <TripForm trip={trip} save={update => { change(update); notify('Trip updated.'); close() }} />)}><SlidersHorizontal size={17} /> Edit trip details</button>}
-    </section>
-    <Availability trip={trip} change={change} open={open} notify={notify} onAvailability={onAvailability} availabilityCounts={availabilityCounts} memberAvailability={memberAvailability} />
-    {trip.note && <div className="card compact stack"><h3>Pinned note</h3><p>{trip.note}</p></div>}
-    {trip.polls.some(poll => !poll.closed && !(Date.parse(poll.deadline) <= Date.now())) && <button className="card list-link" onClick={() => go('/trip/' + trip.id + '/votes')}><Check size={19} /><span><strong>Open votes</strong><small>Help make a decision</small></span><ChevronRight size={19} /></button>}
-    <div className="button-row">
-      <External href={trip.destination ? flights(profileCity || 'your city', trip.destination, trip.start, trip.end) : undefined}><Plane size={17} /> Google Flights</External>
+    <div className="row-between"><div><p><strong>{trip.destination || 'Destination TBD'}</strong></p><p className="muted">{status === 'Idea' ? monthLabel(trip.targetMonth) || 'Saved for later' : dates(trip)}</p></div><Badge status={status} /></div>
+    {!!trip.tags.length && <div className="chips" aria-label="Trip vibe">{trip.tags.map(tag => <span className="chip static" key={tag}>{tag}</span>)}</div>}
+    {status === 'Idea' ? <>
+      {trip.targetMonth && trip.planningBy && <p className="muted">Start planning by {monthLabel(trip.planningBy)}.</p>}
+      <div className="button-row">{isOrganizer && <button className="primary" onClick={startPlanning}>Start planning</button>}
+        <button className="btn-outline" onClick={() => go(route + '/ideas')}>Open Ideas</button>
+        {isOrganizer && <button className="text-button" onClick={edit}>Edit trip details</button>}</div>
+    </> : <>
+      <AvatarStack people={trip.people} onClick={() => go(route + '/people')} />
+      <div className="button-row">
+        {status === 'Happening' && <button className="primary" onClick={() => go(route + '/today')}>Open today’s plan</button>}
+        {status === 'Planning' && isOrganizer && <button className="rose" onClick={() => {
+          if (!trip.destination) { edit(); return }
+          if (!trip.start || !trip.end) { go(route + '/dates'); return }
+          change(current => ({ ...current, status: 'Confirmed' })); notify('Trip locked in.')
+        }}>Lock it in</button>}
+        <button className="btn-outline" onClick={() => go(route + '/plan')}>Open itinerary</button>
+        <button className="btn-outline" onClick={() => void share('join')}><Share size={17} /> Invite friends</button>
+      </div>
+      <section className="card compact stack"><h3>Trip details</h3>
+        <div className="row-between rule"><span>Destination</span><strong>{trip.destination || 'Still open'}</strong></div>
+        {[
+          ['Dates', '/dates', trip.start ? dates(trip) : trip.polls.some(poll => isDatePoll(poll) && isOpenPoll(poll)) ? 'Vote on date ranges' : 'Pick dates together', CalendarDays],
+          ['Stay', '/stay', trip.stayDetails?.name || trip.stay || 'Add a place to stay', Hotel],
+          ['Travel', '/travel', trip.arrivals?.some(entry => entry.person.name === 'You') ? 'Your arrival is saved' : 'Compare flights and add an arrival', Plane],
+        ].map(([label, path, value, Icon]) => {
+          const SectionIcon = Icon as typeof CalendarDays
+          return <button className="logistics-row" key={String(label)} onClick={() => go(route + path)}><SectionIcon size={18} /><span><strong>{String(label)}</strong><small>{String(value)}</small></span><ChevronRight size={18} /></button>
+        })}
+        {isOrganizer && <button className="text-button left" onClick={edit}><SlidersHorizontal size={17} /> Edit trip details</button>}
+      </section>
+      {trip.polls.some(isOpenPoll) && <button className="card list-link" onClick={() => go(route + '/votes')}><Check size={19} /><span><strong>Open votes</strong><small>Help make a decision</small></span><ChevronRight size={19} /></button>}
+    </>}
+    {trip.note && <div className="card compact stack"><h3>Pinned description</h3><p>{trip.note}</p></div>}
+    {status !== 'Idea' && <div className="button-row">
       <External href={calendarUrl(trip)}><CalendarPlus size={17} /> Google Calendar</External>
-      {trip.start && <button className="btn-outline" onClick={() => downloadCalendar(trip)}><Download size={17} /> Download .ics</button>}
-      {trip.arrivals && <button className="btn-outline" onClick={() => go('/trip/' + trip.id + '/arrivals')}><Plane size={17} /> Arrivals</button>}
-      {trip.id === 'nyc' || status === 'Completed' ? <button className="btn-outline" onClick={() => go('/trip/' + trip.id + '/recap')}>View recap</button> : null}
+      <button className="btn-outline" onClick={() => mapSheet(open, trip, undefined, true)}><Map size={17} /> Google Maps</button>
+      <button className="btn-outline" disabled={status !== 'Completed'} onClick={() => go(route + '/recap')}>View recap</button>
       {isOrganizer && <button className="btn-outline" onClick={() => void share('view')}><Link2 size={16} /> Share itinerary</button>}
       {isOrganizer && trip.shareCode && <button className="text-button" onClick={() => { change(current => ({ ...current, shareCode: undefined })); notify('Read-only link turned off.') }}>Turn off itinerary link</button>}
-      {isOrganizer && <button className="text-button" onClick={() => open('Archive trip?', close => <div className="stack"><p>Archived trips disappear from your main views.</p><button className="primary" onClick={() => { change(current => ({ ...current, archived: true })); close(); go('/'); notify('Trip archived.', () => change(current => ({ ...current, archived: false }))) }}>Archive trip</button></div>)}>Archive trip</button>}
-    </div>
+    </div>}
+    {isOrganizer && <div className="archive-row"><button className="text-button" onClick={() => open('Archive trip?', close => <div className="stack"><p>Archived trips disappear from your main views.</p><button className="primary" onClick={() => {
+      change(current => ({ ...current, archived: true })); close(); go('/'); notify('Trip archived.', () => change(current => ({ ...current, archived: false })))
+    }}>Archive trip</button></div>)}>Archive trip</button></div>}
   </div>
 }
-function TripForm({ trip, save }: { trip: Trip; save: (fn: (trip: Trip) => Trip) => void }) {
-  const [error, setError] = useState('')
-  const [cover, setCover] = useState(trip.cover)
-  const [start, setStart] = useState(trip.start)
-  const [end, setEnd] = useState(trip.end)
-  const attach = (file: File | undefined) => void readPhoto(file).then(photo => setCover([photo, ...cover].slice(0, 3)), fail => setError(fail.message))
-  return <form className="form-stack" onSubmit={event => {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const get = (field: string) => String(data.get(field) || '').trim()
-    const name = get('name')
-    if (!name) { setError('Enter a trip name.'); return }
-    if ((!start && end) || (start && end && (end < start || differenceInCalendarDays(parseISO(end), parseISO(start)) > 59))) { setError('Choose a valid range of up to 60 days.'); return }
-    const destination = get('destination')
-    save(current => {
-      const length = start && end ? differenceInCalendarDays(parseISO(end), parseISO(start)) + 1 : current.length
-      return { ...current, name, destination, cover, start, end: end || start, length, dateLabel: undefined, dateShort: undefined, month: undefined,
-        stay: get('stay'), flightBudget: get('flightBudget'), note: get('note'), status: current.status === 'Idea' && (start || destination) ? 'Planning' : current.status === 'Confirmed' && (!start || !destination) ? 'Planning' : current.status,
-        items: current.items.map(item => item.day >= length ? { ...item, day: -1 } : item) }
-    })
-  }}>
-    <label>Trip name<input required name="name" maxLength={100} defaultValue={trip.name} /></label>
-    <label>Destination<input name="destination" maxLength={100} defaultValue={trip.destination} onBlur={event => { if (event.target.value && event.target.value !== trip.destination && cover === trip.cover) setCover(coverFor(event.target.value)) }} /></label>
-    <div className="form-grid"><label>Start date<input type="date" value={start} onChange={event => setStart(event.target.value)} /></label><label>End date<input type="date" value={end} min={start || undefined} onChange={event => setEnd(event.target.value)} /></label></div>
-    <label>Where you’re staying<input name="stay" defaultValue={trip.stay} maxLength={120} /></label>
-    <label>Roundtrip flight budget<input name="flightBudget" defaultValue={trip.flightBudget} maxLength={100} placeholder="e.g. $450–600" /></label>
-    <label>Pinned note<textarea name="note" defaultValue={trip.note} maxLength={600} /></label>
-    <Cover photos={cover} small /><div className="button-row"><button className="btn-outline" type="button" onClick={() => setCover([...cover.slice(1), cover[0]])}>Shuffle cover</button>
-    <label className="btn-outline file-button"><ImagePlus size={18} /> Upload photo<input type="file" accept="image/*" onChange={event => attach(event.target.files?.[0])} /></label></div>
-    {error && <p role="alert" className="form-error">{error}</p>}<button className="primary" type="submit">Save changes</button>
-  </form>
-}
-export function Availability({ trip, change, open, notify, onAvailability, availabilityCounts, memberAvailability }: Pick<TripProps, 'trip' | 'change' | 'open' | 'notify' | 'onAvailability' | 'availabilityCounts' | 'memberAvailability'>) {
-  const [month, setMonth] = useState(() => trip.start ? parseISO(trip.start) : new Date())
-  const days = useMemo(() => Array.from({ length: 21 }, (_, index) => addDays(month, index)), [month])
-  const members = memberAvailability ? Object.values(memberAvailability) : [trip.availability || {}]
-  const count = days.map((day, index) => {
-    const window = days.slice(index, index + Math.min(trip.length, 21))
-    const keys = window.map(date => format(date, 'yyyy-MM-dd'))
-    return {
-      start: day, end: window.at(-1)!, length: window.length,
-      free: members.filter(availability => keys.every(key => availability[key] === 'free')).length,
-      maybe: members.reduce((total, availability) => total + keys.filter(key => availability[key] === 'maybe').length, 0),
-    }
-  }).filter(window => window.length === trip.length && window.free > 0).sort((a, b) => b.free - a.free || a.maybe - b.maybe).slice(0, 3)
-  return <section className="card compact stack"><div className="row-between"><h3>Date availability</h3><button className="text-button" onClick={() => open('Choose a date', close => <form className="form-stack" onSubmit={event => { event.preventDefault(); const value = String(new FormData(event.currentTarget).get('date')); if (value) setMonth(parseISO(value)); close() }}><label>Start from<input type="date" name="date" required /></label><button className="primary">Show dates</button></form>)}><CalendarDays size={16} /> {format(month, 'MMM yyyy')}</button></div>
-    <p className="muted">Choose a date, then say whether you can travel.</p>
-    <div className="availability-legend" aria-label="Availability choices"><span className="free">Free</span><span className="maybe">Maybe</span><span className="busy">Busy</span></div>
-    <div className="availability">{days.map(day => {
-      const key = format(day, 'yyyy-MM-dd')
-      const value = trip.availability?.[key]
-      const update = (next?: 'free' | 'maybe' | 'busy') => {
-        if (onAvailability) { onAvailability(key, next); return }
-        change(current => {
-          const availability = { ...current.availability }
-          if (next) availability[key] = next
-          else delete availability[key]
-          return { ...current, availability }
-        })
-      }
-      return <button key={key} className={'availability-day ' + (value || '')}
-        aria-label={format(day, 'MMMM d') + ', ' + (value || 'no response') + (availabilityCounts?.[key] ? ', ' + availabilityCounts[key].free + ' travelers free' : '')}
-        title={availabilityCounts?.[key] ? availabilityCounts[key].free + ' free · ' + availabilityCounts[key].maybe + ' maybe' : undefined}
-        onClick={() => open(format(day, 'EEEE, MMM d'), close => <div className="stack">
-          <p>Your availability for this date</p>
-          {(['free', 'maybe', 'busy'] as const).map(state => <button key={state} className={'btn-outline availability-option ' + state} aria-pressed={value === state} onClick={() => {
-            update(state); close()
-          }}><strong>{state === 'free' ? 'Free' : state === 'maybe' ? 'Maybe' : 'Busy'}</strong><span>{state === 'free' ? 'I can travel' : state === 'maybe' ? 'I might be able to travel' : 'I can’t travel'}</span></button>)}
-          {value && <button className="text-button left" onClick={() => { update(); close() }}>Clear response</button>}
-        </div>)}>
-        <small>{format(day, 'EEEEE')}</small><strong>{day.getDate()}</strong>{availabilityCounts?.[key]?.free ? <span className="free-count">{availabilityCounts[key].free}</span> : null}
-      </button>
-    })}</div>
-    {count.length > 0 && <><p className="muted">{availabilityCounts ? 'Best windows for the group' : 'Best windows from your availability'}</p><div className="chips">{count.map(window => <span className="chip static" key={window.start.toISOString()}>{format(window.start, 'MMM d')}–{format(window.end, 'd')}</span>)}</div>
-    <button className="btn-outline" onClick={() => { change(current => ({ ...current, polls: [...current.polls, { id: uid(), question: 'Which dates work?', deadline: new Date(Date.now() + 172800000).toISOString(), options: count.map(window => ({ label: format(window.start, 'MMM d') + ' – ' + format(window.end, 'MMM d'), start: format(window.start, 'yyyy-MM-dd'), end: format(window.end, 'yyyy-MM-dd'), votes: 0 })) }] })); notify('Date vote created.') }}>Create a vote from these dates</button></>}
-  </section>
-}
-export function Votes({ trip, change, open, notify, isOrganizer, go, vote }: TripProps) {
+export function Votes({ trip, change, open, notify, isOrganizer, go, vote, canEdit = true }: TripProps) {
   return <div className="stack">
-    {trip.polls.map(poll => <div className="stack" key={poll.id}>
-      <PollCard poll={poll} vote={index => vote ? vote(poll, index) : cast(change, poll.id, index)} suggest={() => suggestOption(open, change, poll, notify)} pick={isOrganizer ? index => {
+    <h2 className="interface-title">Open votes · {trip.polls.filter(isOpenPoll).length}</h2>
+    {[...trip.polls].sort((a, b) => Number(isOpenPoll(b)) - Number(isOpenPoll(a))).map((poll, index, ordered) => <div className="stack" key={poll.id}>
+      {!isOpenPoll(poll) && (index === 0 || isOpenPoll(ordered[index - 1])) && <h2 className="interface-title">Closed votes</h2>}
+      <PollCard poll={poll} context={isDatePoll(poll) ? 'Trip dates · Select all that work' : [poll.day !== undefined ? dayName(trip, poll.day) : '', timeLabel(poll.time)].filter(Boolean).join(' · ')}
+        vote={index => vote ? vote(poll, index) : cast(change, poll.id, index)}
+        suggest={isDatePoll(poll) ? (poll.options.length < 12 ? () => addDateOption(open, change, poll) : undefined) : () => suggestOption(open, change, poll, notify)} pick={isOrganizer ? index => {
         const { start, end } = poll.options[index]
         change(current => {
           const polls = current.polls.map(entry => entry.id === poll.id ? { ...entry, winner: index } : entry)
@@ -133,26 +87,28 @@ export function Votes({ trip, change, open, notify, isOrganizer, go, vote }: Tri
         })
         notify(start ? 'Winning dates added to the trip.' : 'Option selected.')
       } : undefined} />
-      {isOrganizer && !poll.closed && <button className="text-button left" onClick={() => { patchPoll(change, poll.id, current => ({ ...current, closed: true })); notify('Vote closed.') }}>Close vote</button>}
+      {isOrganizer && isOpenPoll(poll) && <button className="text-button left" onClick={() => { patchPoll(change, poll.id, current => ({ ...current, closed: true })); notify('Vote closed.') }}>Close vote</button>}
     </div>)}
     {!trip.polls.length && <div className="card empty"><Clipboard /><h3>No votes yet</h3><p>Make a decision together.</p></div>}
-    <div className="button-row"><button className="primary" onClick={() => open('Create a vote', close => <PollForm save={poll => {
+    <div className="button-row">{canEdit && <button className="primary" onClick={() => open('Create a vote', close => <PollForm trip={trip} save={poll => {
       change(current => ({ ...current, polls: [...current.polls, poll] })); close(); notify('Vote created.')
-    }} />)}><Plus size={17} /> Create vote</button>
+    }} />)}><Plus size={17} /> Create vote</button>}
     {trip.arrivals && <button className="btn-outline" onClick={() => go('/trip/' + trip.id + '/arrivals')}><Plane size={17} /> See arrivals</button>}</div>
   </div>
 }
-export function PollForm({ save }: { save: (poll: Poll) => void }) {
+export function PollForm({ trip, save }: { trip: Trip; save: (poll: Poll) => void }) {
   const [error, setError] = useState('')
   return <form className="form-stack" onSubmit={event => {
     event.preventDefault(); const f = new FormData(event.currentTarget); const question = String(f.get('question')).trim()
     const options = [...new Set(String(f.get('options')).split('\n').map(label => label.trim()).filter(Boolean))].slice(0, 12)
     const deadline = f.get('deadline') ? new Date(String(f.get('deadline'))) : new Date(Date.now() + 172800000)
     if (!question || options.length < 2 || deadline.getTime() <= Date.now()) { setError('Enter a question, two different options, and a future deadline.'); return }
-    save({ id: uid(), question, options: options.map(label => ({ label, votes: 0 })), deadline: deadline.toISOString(), multiple: f.has('multiple'), anonymous: f.has('anonymous'), reveal: f.has('reveal') })
+    const day = String(f.get('day') || '')
+    save({ id: uid(), question, kind: day === '' ? undefined : 'activity', day: day === '' ? undefined : Number(day), time: String(f.get('time') || '') || undefined, options: options.map(label => ({ label, votes: 0 })), deadline: deadline.toISOString(), multiple: f.has('multiple'), anonymous: f.has('anonymous'), reveal: f.has('reveal') })
   }}>
     <label>Question<input name="question" required maxLength={140} placeholder="Where should we stay?" /></label>
     <label>Options, one per line<textarea name="options" rows={4} required maxLength={900} placeholder={'Option 1\nOption 2'} /></label>
+    <div className="form-grid"><label>Applies to day<select name="day" aria-label="Applies to day"><option value="">Whole trip</option>{Array.from({ length: trip.length }, (_, index) => <option key={index} value={index}>{dayName(trip, index)}</option>)}</select></label><label>Local time<input name="time" type="time" /></label></div>
     <label>Deadline (defaults to 48 hours)<input type="datetime-local" name="deadline" /></label>
     <label className="checkbox"><input type="checkbox" name="multiple" /> Allow multiple choices</label>
     <label className="checkbox"><input type="checkbox" name="anonymous" /> Anonymous ballot</label>
@@ -160,38 +116,51 @@ export function PollForm({ save }: { save: (poll: Poll) => void }) {
     {error && <p className="form-error" role="alert">{error}</p>}<button className="primary">Create vote</button>
   </form>
 }
-const rsvp = { confirmed: 'Confirmed', in: 'In', maybe: 'Maybe', invited: 'Invited', out: 'Can’t make it' }
-export function People({ trip, change, open, notify, share, go, roster }: TripProps) {
-  return <div className="stack"><div className="button-row"><button className="primary" onClick={() => void share('join')}><Share size={18} /> Invite friends</button>
-    {trip.arrivals && <button className="btn-outline" onClick={() => go('/trip/' + trip.id + '/arrivals')}><Plane size={17} /> Arrivals</button>}</div>
-    <div className="card divided">{(roster || trip.people).map(person => <div className="person-row" key={person.name}><Avatar person={person} /><div><strong>{person.name}</strong><small>{[person.city, person.role].filter(Boolean).join(' · ')}</small></div><span className="muted">{rsvp[person.rsvp]}</span></div>)}</div>
-    <button className="btn-outline" onClick={() => open('Your travel details', close => <SingleInput label="Your departure city" initial={trip.people.find(p => p.name === 'You')?.city} submitLabel="Save city" submit={city => {
-      change(current => ({ ...current, people: current.people.map(person => person.name === 'You' ? { ...person, city } : person) })); close(); notify('Departure city saved.')
-    }} />)}>Edit my departure city</button>
+const rsvp = { confirmed: 'Going', in: 'Going', maybe: 'Tentative', invited: 'Invited', out: 'Not going' }
+function arrivalSort(a: NonNullable<Trip['arrivals']>[number], b: NonNullable<Trip['arrivals']>[number]) {
+  return (a.date || '').localeCompare(b.date || '') || a.minutes - b.minutes
+}
+function ArrivalList({ trip, open }: Pick<TripProps, 'trip' | 'open'>) {
+  const list = [...(trip.arrivals || [])].sort(arrivalSort)
+  const airport = (entry: typeof list[number]) => entry.mode === 'Car' || entry.mode === 'Train' || entry.status === 'By car'
+    ? '' : (entry.arrivalPoint || entry.status).match(/^[A-Z]{3}\b/)?.[0] || ''
+  const pairs = list.flatMap((first, index) => {
+    const code = airport(first)
+    if (!code) return []
+    const sameRide = list.slice(index + 1).filter(other => airport(other) === code && other.date === first.date && other.minutes - first.minutes <= 45)
+    return sameRide.length ? [{ code, travelers: [first, ...sameRide] }] : []
+  })
+  const bestRide = pairs.sort((a, b) => b.travelers.length - a.travelers.length)[0]
+  return <section className="stack"><h2 className="interface-title">Arrivals</h2>
+    {bestRide && <div className="sage-card compact stack"><p>{bestRide.travelers.map(entry => entry.person.name).join(', ')} arrive at {bestRide.code} close together.</p>
+      <button className="btn-outline left" onClick={() => open('Share a ride', () => <div className="stack">
+        <External href={googleSearch(bestRide.code + ' airport rideshare pickup')}><MapPin size={17} /> Find pickup on Google Maps</External>
+        <a className="btn-outline" href={'sms:?body=' + encodeURIComponent('Want to meet after baggage claim at ' + bestRide.code + ' and share a ride?')}>Draft a text to the group</a>
+      </div>)}>Share a ride</button>
+    </div>}
+    {!list.length ? <p className="muted">No one has added an arrival yet.</p> : <div className="card divided">{list.map((arrival, index) => <div className="arrival-row" key={arrival.id || arrival.person.name + index}><Avatar person={arrival.person} />
+      <div><strong>{arrival.person.name}</strong><small>{arrival.route}</small></div>
+      <div className="arrival-time"><strong>{arrival.time}</strong><small>{[arrival.date ? format(parseISO(arrival.date), 'MMM d') : '', arrival.status].filter(Boolean).join(' · ')}</small></div>
+    </div>)}</div>}
+  </section>
+}
+export function People({ trip, change, open, notify, share, isInitiator, setHost }: TripProps) {
+  const self = trip.arrivals?.some(entry => entry.person.name === 'You')
+  return <div className="stack">
+    <div className="button-row"><button className="primary" onClick={() => void share('join')}><Share size={18} /> Invite friends</button>
+      <button className="btn-outline" onClick={() => editOwnArrival(open, trip, change, notify)}><Plane size={17} /> {self ? 'Edit my arrival' : 'Add my arrival'}</button></div>
+    <p className="muted">{trip.planningMode === 'host' ? 'Hosts edit the itinerary. Guests can vote and propose ideas.' : 'Everyone on this trip can collaborate.'}</p>
+    <div className="card divided">{trip.people.map(person => <div className="person-row" key={person.id || person.name}>
+      <Avatar person={person} /><div><strong>{person.name}</strong><small>{[person.city, person.role === 'Co-organizer' ? 'Host' : person.role].filter(Boolean).join(' · ')}</small></div><span className="muted">{rsvp[person.rsvp]}</span>
+      {isInitiator && trip.planningMode === 'host' && person.name !== 'You' && person.role !== 'Organizer' && ['in', 'confirmed', 'maybe'].includes(person.rsvp) && <button className="text-button" onClick={() => setHost(person, person.role !== 'Co-organizer')}>{person.role === 'Co-organizer' ? 'Remove host' : 'Make host'}</button>}
+    </div>)}</div>
+    <ArrivalList trip={trip} open={open} />
   </div>
 }
 export function Arrivals({ trip, go, change, open, notify }: PlannerProps) {
-  const list = [...trip.arrivals || []].sort((a, b) => a.minutes - b.minutes)
-  const ride = list.filter(entry => entry.status.startsWith('AUS') && Math.abs(entry.minutes - 300) <= 10)
-  const suggested = ride.length === 3 && ride.map(entry => entry.person.initials).join(',') === 'JL,DW,AK'
-  return <div className="screen arrivals-screen"><Header title={trip.name} subtitle={trip.id === 'austin' ? 'Arrivals, Fri Sep 18' : 'Arrivals'} back={() => go('/trip/' + trip.id + '/people')}
-    action={<button className="icon-button" aria-label="Add arrival" onClick={() => open('Add an arrival', close => <form className="form-stack" onSubmit={event => {
-      event.preventDefault(); const data = new FormData(event.currentTarget); const name = String(data.get('name')).trim(); const route = String(data.get('route')).trim(); const time = String(data.get('time'))
-      if (!name || !time) return
-      const [hour, minute] = time.split(':').map(Number)
-      const entry = { person: { ...me, name, initials: name.split(' ').slice(0, 2).map(part => part[0]).join('').toUpperCase() }, route, time: timeLabel(time), status: String(data.get('status')).trim(), minutes: hour * 60 + minute - 720 }
-      change(current => ({ ...current, arrivals: [...current.arrivals || [], entry] })); close(); notify('Arrival added.')
-    }}><label>Traveler<input name="name" required maxLength={80} /></label><label>Origin and flight or transport<input name="route" required maxLength={120} /></label><label>Local arrival time<input type="time" name="time" required /></label><label>Airport or status<input name="status" maxLength={80} placeholder="AUS, on time" /></label><button className="primary">Add arrival</button></form>)}><Plus /></button>} />
-    <div className="card arrivals-chart compact"><h2 className="eyebrow">Who lands when</h2><div className="arrival-line">{list.map((arrival, index) => {
-      const prev = list[index - 1]
-      const left = Math.min(95, Math.max(6, arrival.minutes / 4.2))
-      const overlap = prev && arrival.minutes - prev.minutes < 35
-      return <span className="arrival-marker" key={arrival.person.name + index} style={{ left: (overlap ? Math.min(92, left + (index === 3 ? 8 : 3)) : left) + '%' }}><Avatar person={arrival.person} /></span>
-    })}</div><div className="row-between muted"><span>12 PM</span><span>3 PM</span><span>7 PM</span></div></div>
-    {suggested && <div className="sage-card compact stack ride-card"><p>You, Daniel, and Ana land at AUS within 15 minutes of each other.</p><button className="primary" onClick={() => open('Share a ride', () => <div className="stack"><p>Meet Daniel and Ana at Austin–Bergstrom after baggage claim.</p><External href={googleSearch('Austin-Bergstrom International Airport rideshare pickup')}><MapPin size={18} /> Find pickup on Google Maps</External><a className="btn-outline" href={'sms:?body=' + encodeURIComponent('Want to meet at AUS after baggage claim and share a ride? We all land around 5 PM.')}>Draft a text to the group</a></div>)}>Share a ride from the airport</button></div>}
-    <div className="card divided">{list.map((arrival, index) => <div className="arrival-row" key={arrival.person.name + index}><Avatar person={arrival.person} /><div><strong>{arrival.person.name}</strong><small>{arrival.route}</small></div><div className="arrival-time"><strong>{arrival.time}</strong><small className={arrival.status.includes('late') ? 'warn-text' : arrival.status.includes('on time') ? 'success-text' : ''}>{arrival.status}</small></div></div>)}
-    {trip.id === 'austin' && <div className="arrival-row reminder-row"><AvatarStack people={trip.people.filter(person => ['PS', 'TN'].includes(person.initials))} /><p className="muted">Priya and Tessa haven’t added travel yet</p><button className="btn-outline" onClick={() => open('Remind Priya and Tessa', () => <div className="stack"><p>Ask them to add their arrival details when they have a moment.</p><a className="primary" href={'sms:?body=' + encodeURIComponent('When you have a chance, could you add your Austin arrival details to Joliday?')}>Open messages</a></div>)}>Remind</button></div>}
-    </div>
+  return <div className="screen arrivals-screen"><Header title={trip.name} subtitle="Arrivals" back={() => go('/trip/' + trip.id + '/people')}
+    action={<button className="icon-button" aria-label="Add my arrival" onClick={() => editOwnArrival(open, trip, change, notify)}><Plus /></button>} />
+    <ArrivalList trip={trip} open={open} />
   </div>
 }
 export function Packing({ trip, change, open, notify, history }: PlannerProps & { history: Trip[] }) {
@@ -222,7 +191,7 @@ export function Packing({ trip, change, open, notify, history }: PlannerProps & 
   </div>
 }
 
-export function Budget({ trip, change, open, notify, budget, saveBudget, budgetBand, profileCity, isOrganizer }: TripProps) {
+export function Budget({ trip, change, open, notify, budget, saveBudget, budgetBand, go, isOrganizer }: TripProps) {
   const summary = budgetSummary(trip, budget, budgetBand)
   const currency = trip.currency || 'USD'
   const formatMoney = (value: number) => money(value, currency)
@@ -237,7 +206,7 @@ export function Budget({ trip, change, open, notify, budget, saveBudget, budgetB
       {!!summary.priced && <details><summary>See activity estimates</summary><div className="stack">{trip.items.filter(item => item.day >= 0 && highestEstimate(item.price) !== undefined).map(item => <div className="row-between rule" key={item.id}><span>{item.title}</span><strong>{formatMoney(highestEstimate(item.price)!)}</strong></div>)}</div></details>}
     </section>
     <section className="card compact stack"><h3>Roundtrip flights</h3><p>{trip.flightBudget || 'Compare fares from your departure city, then add an estimate.'}</p>
-      <div className="button-row"><External href={trip.destination ? flights(profileCity || 'your city', trip.destination, trip.start, trip.end) : undefined}><Plane size={17} /> Compare Google Flights</External></div>
+      <button className="btn-outline left" onClick={() => go('/trip/' + trip.id + '/travel')}>Open travel</button>
       {isOrganizer && <button className="text-button left" onClick={() => open('Flight budget', close => <SingleInput label="Estimated roundtrip price per person" initial={trip.flightBudget} submitLabel="Save estimate" submit={flightBudget => { change(current => ({ ...current, flightBudget })); close(); notify('Flight estimate saved.') }} />)}>Edit flight estimate</button>}
     </section>
     <section className="card compact stack"><h3>Private budget comfort</h3><p className="muted">Only you see your number. The group sees an anonymous comfort range after at least three members respond.</p>
@@ -248,12 +217,12 @@ export function Budget({ trip, change, open, notify, budget, saveBudget, budgetB
     </section>
   </div>
 }
-export function Today({ trip, change, open, notify, go }: PlannerProps) {
+export function Today({ trip, change, open, notify, go, canEdit = true }: PlannerProps) {
   const day = trip.start ? Math.max(0, Math.min(trip.length - 1, differenceInCalendarDays(new Date(), parseISO(trip.start)))) : 0
   const items = trip.items.filter(item => item.day === day)
   const next = items.find(item => !item.time || item.time >= format(new Date(), 'HH:mm')) || items[0]
   return <div className="stack"><div className="sage-card compact stack"><h3>{dayName(trip, day)} · Next up</h3>{next ? <><strong>{next.title}</strong><External href={googleSearch(next.address || next.title + ', ' + trip.destination)}><Navigation size={17} /> Directions</External></> : <p>No activities planned for this day.</p>}</div>
-    {items.map(item => <div className="card compact stack" key={item.id}><strong>{item.title}</strong><small>{timeLabel(item.time) || item.block} · {item.area || trip.destination}</small><div className="button-row"><button className="btn-outline" onClick={() => go('/activity/' + trip.id + '/' + item.id)}>Details</button><button className="btn-outline" onClick={() => planB(open, item, change, notify, trip.destination)}>Something changed?</button></div></div>)}
+    {items.map(item => <div className="card compact stack" key={item.id}><strong>{item.title}</strong><small>{timeLabel(item.time) || item.block} · {item.area || trip.destination}</small><div className="button-row"><button className="btn-outline" onClick={() => go('/activity/' + trip.id + '/' + item.id)}>Details</button>{canEdit && <button className="btn-outline" onClick={() => planB(open, item, change, notify, trip.destination)}>Something changed?</button>}</div></div>)}
     <External href={trip.destination ? 'https://www.google.com/search?q=' + encodeURIComponent(trip.destination + ' weather') : undefined}>Local forecast <ArrowUpRight size={15} /></External>
   </div>
 }

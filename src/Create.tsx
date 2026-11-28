@@ -1,82 +1,110 @@
 import { useState, type FormEvent } from 'react'
-import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { ArrowRight, CalendarDays, ChevronLeft, Compass, MapPin, Shuffle, X } from 'lucide-react'
-import { blankTrip, coverFor, templates, tripTypes, uid, vibes, type Person, type Template, type Trip } from './data'
-import { Cover } from './ui'
+import { addDays, differenceInCalendarDays, format, parseISO, subMonths } from 'date-fns'
+import { ArrowRight, Bookmark, CalendarDays, ChevronLeft, ImagePlus, MapPin, Sparkles, X } from 'lucide-react'
+import { blankTrip, coverFor, tripTypes, uid, vibes, type Person, type PlanningMode, type Template, type Trip } from './data'
+import { Cover, readPhoto } from './ui'
+import { Emoji, emojiOptions } from './Emoji'
+import { remixItems } from './tripDetails'
+
 const destinations = ['Guatemala', 'Antigua Guatemala', 'Lake Atitlán', 'Austin', 'Lisbon, Portugal', 'New York', 'Tulum', 'San Francisco', 'Singapore', 'Paris']
-export function CreateTrip({ template, previous, person, close, save }: { template?: Template; previous?: Trip; person: Person; close: () => void; save: (trip: Trip, budget: string) => void }) {
+
+export function CreateTrip({ template, previous, initialMode, person, close, save }: {
+  template?: Template; previous?: Trip; initialMode?: 'idea' | 'planning'; person: Person; close: () => void; save: (trip: Trip, budget: string) => Promise<void>
+}) {
+  const [mode, setMode] = useState(initialMode)
   const [step, setStep] = useState(0)
   const [name, setName] = useState(template?.title || '')
-  const [type, setType] = useState(previous?.type || 'Friends')
+  const [type, setType] = useState('TBD')
   const [destination, setDestination] = useState(template?.destination || '')
-  const [undecided, setUndecided] = useState(false)
-  const [tags, setTags] = useState(template?.tags || previous?.tags || [])
+  const [tags, setTags] = useState(template?.tags || [])
   const [custom, setCustom] = useState('')
+  const [visual, setVisual] = useState<'icon' | 'photo' | 'vision'>('vision')
+  const [icon, setIcon] = useState('')
+  const [coverPhoto, setCoverPhoto] = useState('')
   const [shuffle, setShuffle] = useState(0)
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
   const [length, setLength] = useState(template?.length || 3)
+  const [targetMonth, setTargetMonth] = useState('')
   const [budget, setBudget] = useState('')
-  const [flightBudget, setFlightBudget] = useState('')
   const [currency, setCurrency] = useState('USD')
+  const [planningMode, setPlanningMode] = useState<PlanningMode>('collaborate')
   const [error, setError] = useState('')
   const [filing, setFiling] = useState(false)
-  const possible = (template?.destination === destination ? template.cover : coverFor(destination)) || coverFor('')
-  const ordered = [...possible.slice(shuffle % possible.length), ...possible.slice(0, shuffle % possible.length)]
-  const options = ['Trip basics', 'Destination and vibe', 'Dates and budget']
-  const saveTrip = async () => {
+
+  const base = template?.destination === destination ? template.cover : coverFor(destination)
+  const mood = tags.some(tag => /food|fashion|nightlife/i.test(tag)) ? [base[0], base[2], base[1]] : base
+  const rotated = [...mood.slice(shuffle % mood.length), ...mood.slice(0, shuffle % mood.length)]
+  const cover = visual === 'photo' && coverPhoto ? [coverPhoto, ...rotated.slice(0, 2)] : rotated
+  const calculated = start && end ? differenceInCalendarDays(parseISO(end), parseISO(start)) + 1 : undefined
+  const idea = mode === 'idea'
+
+  async function saveTrip() {
+    if (filing) return
     if (!name.trim()) { setStep(0); setError('Enter a name for your trip.'); return }
-    if (end && (!start || end < start || differenceInCalendarDays(parseISO(end), parseISO(start)) > 59)) {
+    if (!idea && end && (!start || !calculated || calculated < 1 || calculated > 60)) {
       setStep(2); setError('Choose a valid date range of up to 60 days.'); return
     }
-    const trip = blankTrip(uid(), name.trim())
-    const tripLength = start && end ? differenceInCalendarDays(parseISO(end), parseISO(start)) + 1 : length
+    const basic = blankTrip(uid(), name.trim())
+    const tripLength = idea ? length : calculated || length
+    const items = template ? remixItems(template.items).map(item => ({ ...item, day: idea || item.day >= tripLength ? -1 : item.day })) : []
     setFiling(true)
     try {
-      await save({ ...trip, type, destination: undecided ? '' : destination.trim(), status: destination.trim() || start || undecided ? 'Planning' : 'Idea',
-        start, end: end || (start && format(addDays(parseISO(start), tripLength - 1), 'yyyy-MM-dd')), length: tripLength,
-        tags, cover: ordered, currency, people: previous ? [person, ...previous.people.filter(member => member.name !== 'You' && member.rsvp !== 'out')] : [person],
-        note: template?.notes, flightBudget: flightBudget.trim(),
-        items: template?.items.map(item => ({ ...item, id: uid(), day: item.day < tripLength ? item.day : -1 })) || [],
-        polls: undecided ? [{ id: uid(), question: 'Where should we go?', deadline: new Date(Date.now() + 172800000).toISOString(), options: templates.map(template => ({ label: template.destination, detail: template.budget + ' / person', votes: 0 })) }] : [],
-      }, budget)
+      await save({ ...basic, type, destination: destination.trim(), status: idea ? 'Idea' : 'Planning',
+        start: idea ? '' : start, end: idea ? '' : end || (start && format(addDays(parseISO(start), tripLength - 1), 'yyyy-MM-dd')),
+        length: tripLength, targetMonth: idea ? targetMonth : undefined,
+        planningBy: idea && targetMonth ? format(subMonths(parseISO(targetMonth + '-01'), 2), 'yyyy-MM') : undefined,
+        planningMode, currency, tags, cover, note: template?.notes, icon: visual === 'icon' ? icon || undefined : undefined, people: [person], items,
+      }, idea ? '' : budget)
     } finally { setFiling(false) }
   }
-  const advance = (event: FormEvent) => {
+
+  function advance(event: FormEvent) {
     event.preventDefault(); setError('')
-    if (step === options.length - 1) void saveTrip()
-    else { if (step === 0 && !name.trim()) { setError('Enter a name for your trip.'); return }; setStep(step + 1) }
+    if (step === 2 || (idea && step === 1)) void saveTrip()
+    else if (step === 0 && !name.trim()) setError('Enter a name for your trip.')
+    else setStep(step + 1)
   }
+
+  if (!mode) return <div className="screen create-screen">
+    <button className="icon-button" aria-label="Close create trip" onClick={close}><X /></button>
+    <h1>{previous ? 'Where next?' : 'Start something new'}</h1>
+    <button className="card compact list-link" onClick={() => setMode('idea')}><span className="icon-tile"><Bookmark /></span><span><strong>Save for later</strong><small>Keep a destination or trip idea for the future.</small></span><ArrowRight size={18} /></button>
+    <button className="card compact list-link" onClick={() => setMode('planning')}><span className="icon-tile"><CalendarDays /></span><span><strong>Start planning</strong><small>Pick dates, invite friends, and build an itinerary.</small></span><ArrowRight size={18} /></button>
+  </div>
+
+  const steps = idea ? ['Trip basics', 'Trip look'] : ['Trip basics', 'Trip look', 'Dates and budget']
   return <div className="screen create-screen">
-    <div className="row-between wizard-top"><button className="icon-button" aria-label={step ? 'Previous step' : 'Close create trip'} onClick={() => step ? setStep(step - 1) : close()}>{step ? <ChevronLeft /> : <X />}</button><span>Step {step + 1} of {options.length}</span><button className="text-button" disabled={!name.trim() || filing} onClick={() => void saveTrip()}>Save trip</button></div>
-    <div className="wizard-progress" aria-hidden="true">{options.map((option, index) => <span key={option} className={index <= step ? 'complete' : ''} />)}</div>
-    <h1>{previous ? 'Where next?' : template ? 'Use this template' : 'Create trip'}</h1>
+    <div className="row-between wizard-top"><button className="icon-button" aria-label={step ? 'Previous step' : 'Back to trip options'} onClick={() => { setError(''); if (step) setStep(step - 1); else if (initialMode) close(); else setMode(undefined) }}>{step || !initialMode ? <ChevronLeft /> : <X />}</button><span>Step {step + 1} of {steps.length}</span><button className="text-button" disabled={!name.trim() || filing} onClick={() => void saveTrip()}>{idea ? 'Save idea' : 'Save trip'}</button></div>
+    <div className="wizard-progress" aria-hidden="true">{steps.map((option, index) => <span key={option} className={index <= step ? 'complete' : ''} />)}</div>
+    <h1>{idea ? 'Save an idea' : template ? 'Use this template' : 'Plan a trip'}</h1>
     <form className="form-stack" onSubmit={advance} key={step}>
       {step === 0 && <>
-        {template && <div className="card cover-card"><Cover photos={ordered} small /></div>}
-        <label>Trip name<input value={name} onChange={event => setName(event.target.value)} required maxLength={100} placeholder="e.g. Guatemala with friends" /></label>
+        <label>Trip name<input value={name} onChange={event => setName(event.target.value)} required maxLength={100} placeholder="e.g. Euro Summer" /></label>
+        <label><span><MapPin size={16} className="inline-icon" /> Destination</span><input aria-label="Destination" list="trip-destinations" value={destination} onChange={event => setDestination(event.target.value)} placeholder="City or region" maxLength={100} /><datalist id="trip-destinations">{destinations.map(value => <option key={value} value={value} />)}</datalist></label>
         <fieldset><legend>What kind of trip?</legend><div className="chips">{tripTypes.map(value => <button type="button" className="chip" aria-pressed={type === value} key={value} onClick={() => setType(value)}>{value}</button>)}</div></fieldset>
-        {previous && <p className="muted">Start with the same travel group from {previous.name}.</p>}
+        {idea && <label>When are you thinking? (optional)<input type="month" value={targetMonth} onChange={event => setTargetMonth(event.target.value)} /></label>}
       </>}
       {step === 1 && <>
-        <p className="muted">Choose a destination to start with a draft itinerary.</p>
-        <label><span><MapPin size={16} className="inline-icon" /> Destination</span><input list="trip-destinations" value={destination} onChange={event => { setDestination(event.target.value); setUndecided(false) }} placeholder="City or region" maxLength={100} /><datalist id="trip-destinations">{destinations.map(value => <option key={value} value={value} />)}</datalist></label>
-        <button className="btn-outline" type="button" aria-pressed={undecided} onClick={() => { setUndecided(!undecided); setDestination('') }}><Compass size={18} /> Help us decide</button>
-        <fieldset><legend>Pick up to three vibes</legend><div className="chips">{[...new Set([...vibes, ...tags])].map(value => <button className="chip" type="button" aria-pressed={tags.includes(value)} disabled={tags.length === 3 && !tags.includes(value)} key={value} onClick={() => setTags(tags.includes(value) ? tags.filter(tag => tag !== value) : [...tags, value])}>{value}</button>)}</div></fieldset>
-        <div className="input-button"><input aria-label="Custom vibe" maxLength={26} placeholder="Add your own vibe" value={custom} onChange={event => setCustom(event.target.value)} /><button type="button" className="btn-outline" disabled={!custom.trim() || tags.length === 3} onClick={() => { setTags([...new Set([...tags, custom.trim()])]); setCustom('') }}>Add</button></div>
-        <div className="card cover-card"><Cover photos={ordered} small /></div><button type="button" className="btn-outline" onClick={() => setShuffle(shuffle + 1)}><Shuffle size={17} /> Shuffle cover</button>
+        <fieldset><legend>Pick up to three vibes</legend><div className="chips">{[...new Set([...vibes, ...tags])].map(value => <button className="chip" type="button" aria-pressed={tags.includes(value)} disabled={tags.length >= 3 && !tags.includes(value)} key={value} onClick={() => setTags(tags.includes(value) ? tags.filter(tag => tag !== value) : [...tags, value])}>{value}</button>)}</div></fieldset>
+        <div className="input-button"><input aria-label="Custom vibe" maxLength={26} placeholder="Add your own vibe" value={custom} onChange={event => setCustom(event.target.value)} /><button type="button" className="btn-outline" disabled={!custom.trim() || tags.length >= 3} onClick={() => { setTags([...new Set([...tags, custom.trim()])]); setCustom('') }}>Add</button></div>
+        <fieldset><legend>Trip look</legend><div className="chips">{(['icon', 'photo', 'vision'] as const).map(option => <button className="chip" type="button" key={option} aria-pressed={visual === option} onClick={() => setVisual(option)}>{option === 'icon' ? 'Icon' : option === 'photo' ? 'Photo' : 'Vision'}</button>)}</div></fieldset>
+        {visual === 'icon' ? <div className="emoji-picker">{emojiOptions.map(([emoji, , label]) => <button type="button" className="btn-outline" key={emoji} aria-pressed={icon === emoji} aria-label={label} onClick={() => setIcon(emoji)}><Emoji value={emoji} /></button>)}</div>
+          : <><div className="card cover-card"><Cover photos={cover} small /></div>{visual === 'photo'
+            ? <label>Upload cover photo<input type="file" accept="image/*" onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void readPhoto(file).then(setCoverPhoto, failure => setError(failure.message)) }} /></label>
+            : <button className="btn-outline" type="button" onClick={() => setShuffle(shuffle + 1)}><Sparkles size={17} /> Generate a vision</button>}</>}
       </>}
-      {step === 2 && <>
-        <h2><CalendarDays size={20} className="inline-icon" /> When are we going?</h2>
-        <div className="form-grid"><label>Start date<input type="date" value={start} onChange={event => setStart(event.target.value)} /></label><label>End date<input type="date" min={start || undefined} value={end} onChange={event => setEnd(event.target.value)} /></label></div>
-        <p className="muted">Leave dates blank to find availability together.</p>
-        <label>Trip length (days)<input type="number" min="1" max="60" value={length} onChange={event => setLength(Math.max(1, Math.min(60, Number(event.target.value))))} /></label>
-        <label>Currency<select value={currency} onChange={event => setCurrency(event.target.value)}>{['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'GTQ', 'MXN'].map(code => <option key={code}>{code}</option>)}</select></label>
-        <label>Estimated roundtrip flights per person<input value={flightBudget} onChange={event => setFlightBudget(event.target.value)} placeholder="e.g. $350–500" maxLength={100} /></label>
-        <label>Your private budget maximum per person<input type="number" min="0" max="1000000" value={budget} onChange={event => setBudget(event.target.value)} /></label><p className="muted">Your individual amount stays private.</p>
+      {step === 2 && !idea && <>
+        <div className="form-grid"><label>Start date<input type="date" value={start} onChange={event => setStart(event.target.value)} /></label><label>End date<input type="date" value={end} min={start || undefined} onChange={event => setEnd(event.target.value)} /></label></div>
+        <label>Trip length (days)<input type="number" min="1" max="60" value={calculated ?? length} readOnly={calculated !== undefined} onChange={event => setLength(Math.max(1, Math.min(60, Number(event.target.value))))} /></label>
+        <div className="form-grid"><label>Individual maximum budget (optional)<input type="number" min="0" max="1000000" value={budget} onChange={event => setBudget(event.target.value)} placeholder="Per person" /></label>
+        <label>Currency<select aria-label="Currency" value={currency} onChange={event => setCurrency(event.target.value)}>{['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'GTQ', 'MXN'].map(code => <option key={code}>{code}</option>)}</select></label></div>
+        <fieldset><legend>How should friends help?</legend><div className="stack">
+          {(['collaborate', 'host'] as const).map(option => <label className="checkbox" key={option}><input type="radio" name="planning-mode" checked={planningMode === option} onChange={() => setPlanningMode(option)} /><span><strong>{option === 'collaborate' ? 'Collaborate' : 'Host'}</strong><small>{option === 'collaborate' ? 'Everyone can edit the itinerary and vote.' : 'Hosts edit the itinerary. Guests can vote and propose ideas.'}</small></span></label>)}
+        </div></fieldset>
       </>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="button-row wizard-actions"><button className="primary" type="submit" disabled={filing}>{step === options.length - 1 ? 'Create trip' : 'Continue'} <ArrowRight size={18} /></button>{step > 0 && step < options.length - 1 && <button type="button" className="btn-outline" onClick={() => setStep(step + 1)}>Skip</button>}</div>
+      <div className="button-row wizard-actions"><button className="primary" type="submit" disabled={filing}>{step === steps.length - 1 ? idea ? 'Save idea' : 'Create trip' : 'Continue'} <ArrowRight size={18} /></button></div>
     </form>
   </div>
 }

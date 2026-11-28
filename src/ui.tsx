@@ -1,7 +1,7 @@
 import { appPath, photoPath } from './paths'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { CalendarDays, Check, ChevronLeft, CircleDashed, Clock3, Compass, House, MapPin, UserRound, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronLeft, CircleDashed, Clock3, Globe, House, MapPin, UserRound, X } from 'lucide-react'
 import type { Activity, Person, Status, Trip } from './data'
 
 export const dates = (trip: Trip) => trip.dateLabel || (trip.start ? format(parseISO(trip.start), 'MMM d') + (trip.end && trip.start !== trip.end ? '–' + format(parseISO(trip.end), trip.start.slice(0, 7) === trip.end.slice(0, 7) ? 'd' : 'MMM d') : '') : 'Dates TBD')
@@ -97,8 +97,8 @@ export function PlaneMark({ size = 29 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16 0.75c1.17 0 1.8 1.31 1.8 2.7v9.04l12.49 7.91v2.8l-12.49-4.12v7.02l4.49 3.03v2.15L16 29.66l-6.29 1.62v-2.15l4.49-3.03v-7.02L1.71 23.2v-2.8l12.49-7.91V3.45c0-1.39.63-2.7 1.8-2.7Z"/></svg>
 }
 export function Nav({ active, go, add }: { active: string; go: (path: string) => void; add: () => void }) {
-  const tabs = [{ label: 'Home', path: '/', icon: House }, { label: 'Plans', path: '/plans', icon: CalendarDays },
-    { label: 'Add', path: '', icon: House }, { label: 'Explore', path: '/world', icon: Compass }, { label: 'You', path: '/you', icon: UserRound }]
+  const tabs = [{ label: 'Home', path: '/', icon: House }, { label: 'Calendar', path: '/plans', icon: CalendarDays },
+    { label: 'Add', path: '', icon: House }, { label: 'Explore', path: '/world', icon: Globe }, { label: 'You', path: '/you', icon: UserRound }]
   return <nav className="bottom-nav" aria-label="Main navigation">{tabs.map(({ label, path, icon: Icon }) =>
     path ? <a key={label} href={appPath(path)} onClick={event => { event.preventDefault(); go(path) }} aria-current={active === path ? 'page' : undefined}><Icon /><span>{label}</span></a> :
       <button key={label} onClick={add} aria-label="Add a trip"><span className="plane-button"><PlaneMark /></span><span>Add</span></button>

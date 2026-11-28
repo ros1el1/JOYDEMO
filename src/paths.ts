@@ -4,8 +4,7 @@ export function appPath(path: string) {
   return appBase + path
 }
 
-export function currentRoute() {
-  const { pathname } = location
+export function currentRoute(pathname = location.pathname) {
   if (pathname === appBase) return '/'
   return pathname.startsWith(appBase + '/') ? pathname.slice(appBase.length) : pathname
 }

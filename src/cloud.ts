@@ -16,6 +16,7 @@ export function sharedPayload(trip: Trip) {
   const { people: _people, inviteCode: _invite, shareCode: _share, availability: _availability, ...fields } = trip
   return {
     ...fields,
+    arrivals: trip.arrivals?.map(entry => entry.person.id ? { ...entry, person: { id: entry.person.id, name: 'Traveler', initials: '?', rsvp: 'confirmed' } } : entry),
     polls: trip.polls.map(({ choice: _choice, choices: _choices, ...poll }) => ({ ...poll, options: poll.options.map(option => ({ ...option, votes: 0 })) })),
     packing: trip.packing.filter(item => !item.personal),
   }
@@ -49,7 +50,11 @@ export async function hydrate(row: Row, userId: string): Promise<CloudTrip> {
   }
   return {
     trip: { ...row.data, polls, inviteCode: row.invite_code, shareCode: row.share_code || undefined, availability: marks,
-      people: row.trip_members.map(member => ({ name: member.user_id === userId ? 'You' : member.display_name, initials: makeInitials(member.display_name), rsvp: member.rsvp,
+      arrivals: row.data.arrivals?.map(entry => {
+        const member = row.trip_members.find(person => !!entry.person.id && person.user_id === entry.person.id)
+        return member ? { ...entry, person: { ...entry.person, initials: makeInitials(member.display_name), name: member.user_id === userId ? 'You' : member.display_name } } : entry
+      }),
+      people: row.trip_members.map(member => ({ id: member.user_id, name: member.user_id === userId ? 'You' : member.display_name, initials: makeInitials(member.display_name), rsvp: member.rsvp,
         city: member.departure_city, role: member.role === 'organizer' ? 'Organizer' : member.role === 'co_organizer' ? 'Co-organizer' : 'Member' })) },
     meta: { version: row.version, userId, role: ownMember?.role || 'member', budget: budget.data?.max_total?.toString() || '', band: band.data, availabilityCounts, memberAvailability },
   }

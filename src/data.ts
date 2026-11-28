@@ -1,7 +1,7 @@
 export type RSVP = 'confirmed' | 'in' | 'maybe' | 'invited' | 'out'
 export type Status = 'Confirmed' | 'Planning' | 'Idea' | 'Completed' | 'Happening' | 'Cancelled'
 export type Block = 'Morning' | 'Midday' | 'Afternoon' | 'Evening' | 'Late night'
-export type Person = { initials: string; name: string; rsvp: RSVP; city?: string; role?: string }
+export type Person = { id?: string; initials: string; name: string; rsvp: RSVP; city?: string; role?: string }
 export type Activity = {
   id: string; title: string; day: number; block: Block; time?: string; area?: string; address?: string; price?: string;
   duration?: number; notes?: string; url?: string; provider?: string; kind?: string; votes?: number; liked?: boolean;
@@ -9,15 +9,18 @@ export type Activity = {
 }
 export type Poll = {
   id: string; question: string; deadline: string; options: { label: string; detail?: string; votes: number; start?: string; end?: string }[];
-  choice?: number; closed?: boolean; winner?: number; multiple?: boolean; anonymous?: boolean; reveal?: boolean; choices?: number[];
+  kind?: 'dates' | 'activity'; day?: number; time?: string; choice?: number; closed?: boolean; winner?: number; multiple?: boolean; anonymous?: boolean; reveal?: boolean; choices?: number[];
 }
-export type Pin = { id: string; title: string; url?: string; photo?: string; source: string; category?: 'inspo' | 'address' | 'link'; address?: string; note?: string }
-export type Arrival = { person: Person; route: string; time: string; status: string; minutes: number }
+export type Pin = { id: string; title: string; url?: string; photo?: string; source: string; category?: 'inspo' | 'address' | 'link' | 'itinerary'; address?: string; note?: string }
+export type Arrival = { id?: string; person: Person; route: string; time: string; status: string; minutes: number; mode?: 'Flight' | 'Car' | 'Train'; date?: string; origin?: string; service?: string; arrivalPoint?: string }
+export type Stay = { name: string; address?: string; bookingUrl?: string; room?: string; wifi?: string; checkIn?: string }
+export type PlanningMode = 'collaborate' | 'host'
 export type Trip = {
   id: string; name: string; destination: string; type: string; status: Status; start: string; end: string; length: number;
   cover: string[]; tags: string[]; people: Person[]; items: Activity[]; polls: Poll[]; pins: Pin[]; packing: { label: string; done: boolean; assigned?: string; personal?: boolean }[];
   expenses: { label: string; amount: number; payer: string; split?: Record<string, number> }[]; note?: string; label?: string; icon?: string; dateLabel?: string;
   month?: number; dateShort?: string; arrivals?: Arrival[]; stay?: string; flightBudget?: string; currency?: string; archived?: boolean;
+  stayDetails?: Stay; targetMonth?: string; planningBy?: string; planningMode?: PlanningMode;
   availability?: Record<string, 'free' | 'maybe' | 'busy'>; inviteCode?: string; shareCode?: string;
 }
 export const uid = () => crypto.randomUUID()
@@ -48,7 +51,7 @@ export function coverFor(destination: string) {
   return cityCovers.nyc
 }
 const option = (label: string, detail: string, votes: number) => ({ label, detail, votes })
-export const lunch: Poll = { id: 'nyc-lunch', question: 'Lunch', deadline: 'Vote by 8 PM', choice: 0, options: [option('L’industrie pizza', 'West Village, $', 3), option('Chelsea Market', 'Chelsea, $$', 2)] }
+export const lunch: Poll = { id: 'nyc-lunch', question: 'Lunch', kind: 'activity', day: 1, time: '12:30', deadline: 'Vote by 8 PM', choice: 0, options: [option('L’industrie pizza', 'West Village, $', 3), option('Chelsea Market', 'Chelsea, $$', 2)] }
 const tripDefaults = {
   cover: cityCovers.nyc, tags: [], people: [me], items: [], polls: [], pins: [], packing: [], expenses: [],
   type: 'Friends', destination: '', start: '', end: '', length: 3,
@@ -58,8 +61,8 @@ export function blankTrip(id: string, name: string): Trip {
 }
 const item = (id: string, title: string, day: number, block: Block, values: Partial<Activity> = {}): Activity => ({ id, title, day, block, ...values })
 export const nyc: Trip = {
-  ...tripDefaults, id: 'nyc', name: 'NYC girls’ trip', destination: 'New York', type: 'Girls’ trip', status: 'Confirmed', start: '2026-06-12', end: '2026-06-15', length: 4,
-  tags: ['Food', 'Shopping', 'Culture'], people: [me, jess, ana, priya, tessa, hannah, daniel], label: 'NYC', dateLabel: 'Jun 12–15', dateShort: '12–15', month: 5,
+  ...tripDefaults, id: 'nyc', name: 'NYC girls’ trip', destination: 'New York', type: 'Friends', status: 'Confirmed', start: '2026-06-12', end: '2026-06-15', length: 4,
+  tags: ['City', 'Food', 'Fashion', 'Nightlife'], people: [me, jess, ana, priya, tessa, hannah, daniel], label: 'NYC', dateLabel: 'Jun 12–15', dateShort: '12–15', month: 5,
   polls: [lunch],
   items: [
     item('hotel-nyc', 'Hotel check-in', 0, 'Afternoon', { area: 'Lower East Side', address: '180 Ludlow St, New York, NY', time: '15:00', kind: 'Stay', duration: 30, notes: 'Ask for bag storage if you arrive early. Bring your ID.', url: 'https://ludlowhotel.com/', provider: 'The Ludlow Hotel' }),
@@ -78,7 +81,7 @@ export const nyc: Trip = {
 export const austin: Trip = {
   ...tripDefaults, id: 'austin', name: 'Austin college reunion!!', destination: 'Austin', status: 'Planning', length: 3, cover: cityCovers.austin,
   people: [me, hannah, daniel, ana, jack, priya, tessa], label: 'Austin, Dallas + 1', icon: '🤠', dateLabel: 'Dates TBD', month: 8,
-  polls: [{ id: 'austin-dates', question: 'Which weekend works?', deadline: 'Closes Friday', options: [{ ...option('Sep 18–20', 'Friday to Sunday', 3), start: '2026-09-18', end: '2026-09-20' }, { ...option('Sep 25–27', 'Friday to Sunday', 2), start: '2026-09-25', end: '2026-09-27' }, { ...option('Oct 2–4', 'Friday to Sunday', 1), start: '2026-10-02', end: '2026-10-04' }] }],
+  polls: [{ id: 'austin-dates', question: 'Which weekend works?', kind: 'dates', multiple: true, deadline: 'Closes Friday', options: [{ ...option('Sep 18–20', 'Friday to Sunday', 3), start: '2026-09-18', end: '2026-09-20' }, { ...option('Sep 25–27', 'Friday to Sunday', 2), start: '2026-09-25', end: '2026-09-27' }, { ...option('Oct 2–4', 'Friday to Sunday', 1), start: '2026-10-02', end: '2026-10-04' }] }],
   arrivals: [
     { person: hannah, route: 'Chicago, United 1532', time: '1:05 PM', status: 'AUS, on time', minutes: 65 },
     { person: me, route: 'New York, Delta 1287', time: '4:55 PM', status: 'AUS, on time', minutes: 295 },
@@ -87,17 +90,21 @@ export const austin: Trip = {
     { person: jack, route: 'Houston, driving', time: '6:30 PM', status: 'By car', minutes: 390 },
   ],
 }
-export const tulum: Trip = { ...tripDefaults, id: 'tulum', name: 'Tulum birthday trip', destination: 'Tulum', type: 'Celebration', status: 'Planning', month: 11, label: 'Tulum', dateLabel: 'Invited', cover: cityCovers.guatemala, people: [{ name: 'Sam', initials: 'SA', rsvp: 'confirmed', role: 'Organizer' }] }
+export const tulum: Trip = { ...tripDefaults, id: 'tulum', name: 'Tulum birthday trip', destination: 'Tulum', type: 'Celebration', status: 'Planning', planningMode: 'host', month: 11, label: 'Tulum', dateLabel: 'Dates TBD', cover: cityCovers.guatemala, people: [{ name: 'Sam', initials: 'SA', rsvp: 'confirmed', role: 'Organizer' }] }
 const past = (id: string, name: string, destination: string, month: number, dateShort: string, icon: string, start: string, end: string) => ({
   ...tripDefaults, id, name, destination, month, dateShort, icon, start, end, status: 'Completed' as const,
 })
 export const pastTrips = [
-  past('sf', 'San Francisco', 'San Francisco', 1, '13–16', '🌉', '2026-02-13', '2026-02-16'),
-  past('asia', 'Singapore, Thailand', 'Singapore, Thailand', 3, '3–10', '🌴', '2026-04-03', '2026-04-10'),
-  past('paris', 'Paris weekend', 'Paris', 9, '10–12', '🥐', '2025-10-10', '2025-10-12'),
+  { ...past('sf', 'San Francisco', 'San Francisco', 1, '13–16', '🌉', '2026-02-13', '2026-02-16'), length: 4, people: [me, jess, ana],
+    cover: [images.rooftop, images.coffee, images.pizza], items: [item('sf-ferry', 'Ferry Building market', 0, 'Midday', { kind: 'Food', address: '1 Ferry Building, San Francisco, CA' }), item('sf-bridge', 'Walk the Golden Gate Bridge', 1, 'Morning', { kind: 'Outdoors', address: 'Golden Gate Bridge Welcome Center, San Francisco, CA' })] },
+  { ...past('asia', 'Singapore, Thailand', 'Singapore, Thailand', 3, '3–10', '🌴', '2026-04-03', '2026-04-10'), length: 8, people: [me, ana, hannah],
+    cover: [images.atitlan, images.coffee, images.pizza], items: [item('asia-gardens', 'Gardens by the Bay', 0, 'Afternoon', { kind: 'Outdoors', address: '18 Marina Gardens Drive, Singapore' }), item('asia-market', 'Visit a night market', 4, 'Evening', { kind: 'Food', area: 'Bangkok' })] },
+  { ...past('paris', 'Paris weekend', 'Paris', 9, '10–12', '🥐', '2025-10-10', '2025-10-12'), people: [me, jess, hannah],
+    cover: [images.lisbon, images.coffee, images.pizza], items: [item('paris-seine', 'Walk along the Seine', 0, 'Afternoon', { kind: 'Outdoors', area: 'Paris' }), item('paris-bakery', 'Bakery breakfast', 1, 'Morning', { kind: 'Food', area: 'Saint-Germain-des-Prés' })] },
 ]
+
 export const lisbon: Trip = {
-  ...blankTrip('lisbon', 'Lisbon post-grad reunion'), destination: 'Lisbon, Portugal', cover: cityCovers.lisbon,
+  ...blankTrip('lisbon', 'Euro Summer in Lisbon'), destination: 'Lisbon, Portugal', targetMonth: '2027-07', planningBy: '2027-05', cover: cityCovers.lisbon,
   tags: ['Food', 'Culture'], people: [me, jess, ana, priya, tessa, hannah], icon: '🚋',
 }
 
@@ -118,7 +125,7 @@ export const templates: Template[] = [
       item('gua8', 'Transfer back to Guatemala City', 4, 'Morning', { area: 'Lake Atitlán → Guatemala City', address: 'La Aurora International Airport, Guatemala City', duration: 240, kind: 'Travel', notes: 'Choose a late flight or leave a night near the airport to avoid a tight connection.' }),
     ],
   },
-  { id: 'new-york', title: 'A long weekend in New York', destination: 'New York', cover: cityCovers.nyc, length: 4, budget: '$560–720', season: 'April–June', group: '3–7 friends', tags: ['Food', 'Shopping'], summary: 'West Village coffee, Brooklyn mornings, and pizza worth waiting for.', items: nyc.items },
+  { id: 'new-york', title: 'A long weekend in New York', destination: 'New York', cover: cityCovers.nyc, length: 4, budget: '$560–720', season: 'April–June', group: '3–7 friends', tags: ['Food', 'Shopping'], summary: 'West Village coffee, Brooklyn mornings, and pizza worth waiting for.', items: nyc.items.filter(idea => !['Stay', 'Travel'].includes(idea.kind || '')) },
   { id: 'lisbon', title: 'Lisbon in three days', destination: 'Lisbon, Portugal', cover: cityCovers.lisbon, length: 3, budget: '$300–550', season: 'April–October', group: '2–6 friends', tags: ['Food', 'Culture'], summary: 'Slow mornings, tiled streets and golden rooftops.', items: [
     item('lis1', 'Explore Alfama', 0, 'Afternoon', { area: 'Alfama', address: 'Alfama, Lisbon', duration: 120, kind: 'Culture' }),
     item('lis2', 'Pastéis de Belém', 1, 'Morning', { area: 'Belém', address: 'Rua de Belém 84, Lisbon', duration: 45, kind: 'Food', url: 'https://pasteisdebelem.pt/en/', provider: 'Pastéis de Belém' }),
@@ -126,5 +133,5 @@ export const templates: Template[] = [
   ] },
 ]
 export const dayBlocks: Block[] = ['Morning', 'Midday', 'Afternoon', 'Evening', 'Late night']
-export const tripTypes = ['Friends', 'Girls’ trip', 'Guys’ trip', 'Couples', 'Family', 'Celebration', 'Solo', 'Work + play']
-export const vibes = ['Food', 'Nightlife', 'Outdoors', 'Culture', 'Beach', 'Wellness', 'Adventure', 'Shopping', 'Chill', 'Sports', 'Music', 'Romantic', 'Family-friendly']
+export const tripTypes = ['TBD', 'Friends', 'Couples', 'Family', 'Celebration', 'Solo', 'Work + play']
+export const vibes = ['City', 'Fashion', 'Food', 'Nightlife', 'Outdoors', 'Culture', 'Beach', 'Wellness', 'Adventure', 'Shopping', 'Chill', 'Sports', 'Music', 'Romantic', 'Family-friendly']

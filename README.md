@@ -23,7 +23,7 @@ For an updated build, run `npm ci` and `npm run build:pages`. Publish the conten
 
 ## Connect Supabase
 
-1. Apply the SQL migration under `supabase/migrations` to a Supabase project. The migration enables row-level security, Realtime, owner-only budgets, individual ballots, trip membership, and limited invite and itinerary previews.
+1. Apply the SQL migrations in order under `supabase/migrations` to a Supabase project. The migration enables row-level security, Realtime, owner-only budgets, individual ballots, trip membership, and limited invite and itinerary previews.
 2. Copy `.env.example` to `.env.local` and fill in the Supabase URL and public anon key. Keep the server and service-role keys out of Vite variables.
 3. Configure the site URL and auth redirect allowlist in Supabase. Enable email magic links, and configure phone SMS, Google, or Apple if you want those sign-in options.
 4. For place search, deploy the `places` Edge Function, add the `GOOGLE_PLACES_API_KEY` secret in Supabase, and set `VITE_ENABLE_PLACES_SEARCH=true`. Enable the Places API (New) for that key. The function requires an authenticated user and limits them to 30 searches an hour.
