@@ -5,7 +5,7 @@ import { austin, blankTrip, images, lisbon, me, nyc, pastTrips, profileDefault, 
 import { ActivityScreen, Itinerary, mapSheet, patchPoll, type OpenSheet, type Notify, type PlannerProps } from './Planner'
 import { Arrivals, Budget, Overview, Packing, People, PreviewTrip, Today, Votes, type TripProps } from './TripViews'
 import { Explore, Plans, ProfileScreen, Recap, TemplateScreen } from './Discovery'
-import { Header, Nav, Sheet, StatusBar, dates, statusOf } from './ui'
+import { Header, Nav, Sheet, dates, statusOf } from './ui'
 import Home from './Home'
 import { CreateTrip } from './Create'
 import { IdeasBoard } from './Ideas'
@@ -337,7 +337,6 @@ export default function App() {
     page = <div className="screen"><Header title="Page unavailable" back={() => go('/')} /><p>Open your trips or explore a template.</p><button className="primary" onClick={() => go('/')}>Back to Home</button></div>
   }
   return <div className={'app-shell' + (story ? ' app-story' : '')} data-theme={theme}>
-    <StatusBar />
     <main className="app-content" ref={scroll}>{page}</main>
     {(demo || session) && !story && base !== 'create' && base !== 'join' && base !== 'shared' && <Nav active={active} go={go} add={() => startCreate()} />}
     {sheet && <Sheet key={sheet.title} title={sheet.title} close={close}>{sheet.render(close)}</Sheet>}

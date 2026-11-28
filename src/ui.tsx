@@ -1,7 +1,7 @@
 import { appPath, photoPath } from './paths'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { BatteryFull, CalendarDays, Check, ChevronLeft, CircleDashed, Clock3, Compass, House, MapPin, UserRound, Wifi, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronLeft, CircleDashed, Clock3, Compass, House, MapPin, UserRound, X } from 'lucide-react'
 import type { Activity, Person, Status, Trip } from './data'
 
 export const dates = (trip: Trip) => trip.dateLabel || (trip.start ? format(parseISO(trip.start), 'MMM d') + (trip.end && trip.start !== trip.end ? '–' + format(parseISO(trip.end), trip.start.slice(0, 7) === trip.end.slice(0, 7) ? 'd' : 'MMM d') : '') : 'Dates TBD')
@@ -92,9 +92,6 @@ export function AvatarStack({ people, onClick, small = false }: { people: Person
   const show = people.filter(person => person.rsvp !== 'out')
   const content = <>{show.slice(0, 5).map(person => <Avatar key={person.name} person={person} size={small ? 'avatar-small' : ''} />)}{show.length > 5 && <span className="extra-count">+{show.length - 5}</span>}</>
   return onClick ? <button className="avatar-stack" onClick={onClick} aria-label="View trip members">{content}</button> : <div className="avatar-stack">{content}</div>
-}
-export function StatusBar() {
-  return <div className="status-bar" aria-hidden="true"><strong>6:14</strong><span><Wifi /><BatteryFull /></span></div>
 }
 export function PlaneMark({ size = 29 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16 0.75c1.17 0 1.8 1.31 1.8 2.7v9.04l12.49 7.91v2.8l-12.49-4.12v7.02l4.49 3.03v2.15L16 29.66l-6.29 1.62v-2.15l4.49-3.03v-7.02L1.71 23.2v-2.8l12.49-7.91V3.45c0-1.39.63-2.7 1.8-2.7Z"/></svg>

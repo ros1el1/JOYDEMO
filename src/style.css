@@ -28,8 +28,8 @@ img {display:block;max-width:100%}
 svg {flex-shrink:0;stroke-width:1.85}
 #root {min-height:100dvh;display:grid;place-items:center}
 .app-shell {
-  width:min(100%,460px);height:100dvh;max-height:1060px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
-  background:var(--bg);color:var(--ink);overflow:hidden;position:relative;isolation:isolate;
+  width:min(100%,460px);height:100dvh;max-height:1060px;display:grid;grid-template-rows:minmax(0,1fr) auto;
+  padding-top:env(safe-area-inset-top);background:var(--bg);color:var(--ink);overflow:hidden;position:relative;isolation:isolate;
 }
 @media (min-width: 520px) {
   .app-shell {border:1px solid #c9d1c5;border-radius:46px;height:min(100dvh - 20px,1060px)}
@@ -41,9 +41,6 @@ svg {flex-shrink:0;stroke-width:1.85}
 }
 .app-content {min-height:0;overflow:auto;scrollbar-width:none;overscroll-behavior-y:contain}
 .app-content::-webkit-scrollbar,.horizontal::-webkit-scrollbar {display:none}
-.status-bar {height:43px;display:flex;align-items:center;justify-content:space-between;padding:2px 30px 0;font-size:17px;font-weight:850;letter-spacing:.01em}
-.status-bar span {display:flex;align-items:center;gap:7px}
-.status-bar svg {width:19px;height:19px;stroke-width:2.4}
 .bottom-nav {
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:11px 9px max(13px, env(safe-area-inset-bottom));min-height:75px;
   align-items:end;background:var(--surface);border-top:1px solid var(--line);z-index:2;
@@ -368,7 +365,6 @@ input[type="file"] {font-size:13px}
 .wizard-actions .primary {flex:1}
 @media (min-width:410px) {
   :root {--gutter:23px;--radius:20px}
-  .status-bar {height:50px;padding-inline:32px}
   .screen {padding-top:11px;gap:15px}
   .header-large {min-height:62px}
   .home-screen {gap:20px}
