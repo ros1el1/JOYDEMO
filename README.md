@@ -1,1 +1,31 @@
-# JOYDEMO
+# Joliday
+
+Joliday is a mobile-first group trip planner. The sample trips recreate the supplied Home, itinerary, arrivals, Plans, You, recap board, and story mockups. The Explore tab includes a five-day Guatemala itinerary split between Antigua and Lake Atitlán.
+
+## Run locally
+
+Use Node 24 and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+Vite runs on port 5173 by default. Run `npm run build` for type checks and a production build. Serve `dist/` with an SPA fallback to `index.html` so direct links to trips, templates, and invitations work. The production build registers an offline service worker.
+
+By default the app opens in demo mode. Changes stay in the browser. Demo invitation links share a preview, and demo itinerary links share a static snapshot. Private budgets and booking confirmations never enter those links. Demo photos are generated illustrations of the destinations and food shown in the mockups.
+
+## Connect Supabase
+
+1. Apply the SQL migration under `supabase/migrations` to a Supabase project. The migration enables row-level security, Realtime, owner-only budgets, individual ballots, trip membership, and limited invite and itinerary previews.
+2. Copy `.env.example` to `.env.local` and fill in the Supabase URL and public anon key. Keep the server and service-role keys out of Vite variables.
+3. Configure the site URL and auth redirect allowlist in Supabase. Enable email magic links, and configure phone SMS, Google, or Apple if you want those sign-in options.
+4. For place search, deploy the `places` Edge Function, add the `GOOGLE_PLACES_API_KEY` secret in Supabase, and set `VITE_ENABLE_PLACES_SEARCH=true`. Enable the Places API (New) for that key. The function requires an authenticated user and limits them to 30 searches an hour.
+
+When these settings are present, accounts use their own trip list. Invitees can open a limited preview, sign in, and RSVP. Trip data and ballots are shared through Supabase. Individual budgets stay in a separate owner-only table. The group’s rounded ceiling is returned after three attending members submit budgets.
+
+## Integrations
+
+Google Maps directions, Google Flights searches, Google Calendar event links, and `.ics` downloads work without credentials. Reservations, tours, stays, and Beli open in the provider’s own site. Booking details are entered in Joliday and remembered with the activity. The template budgets are estimates and the flights link opens a search for the user's departure city.
+
+The supplied setup does not include provider accounts, live flight or weather data, AI recommendations, automated reminder delivery, or affiliate credentials. Manual plan B swaps and saved alternatives work in demo mode. Live auth, Places, and deployed Realtime need a configured Supabase project to test end to end.
