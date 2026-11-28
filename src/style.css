@@ -51,7 +51,7 @@ svg {flex-shrink:0;stroke-width:1.85}
 .bottom-nav a,.bottom-nav button {min-width:0;min-height:47px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;position:relative;color:var(--route);font-size:13px;font-weight:750;line-height:1.2}
 .bottom-nav a[aria-current="page"] {color:var(--ink);font-weight:850}
 .bottom-nav a>svg {width:25px;height:25px}
-.plane-button {width:55px;height:55px;border-radius:50%;display:grid;place-items:center;background:var(--rose);color:#fff;position:absolute;bottom:20px;left:50%;transform:translateX(-50%);box-shadow:0 2px 5px #1f2b2510}
+.plane-button {width:68px;height:68px;border-radius:50%;display:grid;place-items:center;background:var(--rose);color:#fff;position:absolute;bottom:20px;left:50%;transform:translateX(-50%);box-shadow:0 2px 5px #1f2b2510}
 .screen {padding:10px var(--gutter) 32px;display:grid;align-content:start;gap:14px;min-width:0}
 .page-header {display:flex;align-items:center;gap:8px;min-height:54px;margin-bottom:1px}
 .header-text {flex:1;min-width:0;overflow-wrap:anywhere}
@@ -382,7 +382,7 @@ input[type="file"] {font-size:13px}
   .trip-icon {width:67px;height:67px}
   .planning-copy .display {font-size:21px}
   .bottom-nav {min-height:83px}
-  .plane-button {width:59px;height:59px}
+  .plane-button {width:72px;height:72px}
   .profile-header .avatar-profile,.profile-header>img {width:72px;height:72px}
 }
 @media (max-width:360px) {
@@ -418,3 +418,13 @@ input[type="file"] {font-size:13px}
 
 .availability-day {position:relative}
 .free-count {font-size:10px;border-radius:10px;background:var(--mint);color:var(--deep-green);min-width:13px;font-weight:900;line-height:1.1;position:absolute;right:2px;top:2px}
+
+.plane-button svg {width:35px;height:35px}
+.availability-legend {display:flex;flex-wrap:wrap;gap:6px;font-size:13px;font-weight:800}
+.availability-legend span {padding:4px 9px;border-radius:18px}
+.availability-legend .free,.availability-option.free[aria-pressed="true"] {background:var(--mint);color:var(--deep-green)}
+.availability-legend .maybe,.availability-option.maybe[aria-pressed="true"] {background:var(--tan);color:var(--gold-text)}
+.availability-legend .busy,.availability-option.busy[aria-pressed="true"] {background:var(--sage-soft);color:var(--ink)}
+.availability-option {justify-content:space-between;text-align:left;flex-wrap:wrap}
+.availability-option span {font-weight:600}
+.draft-label {margin-left:6px;color:var(--muted);font-size:12px;font-weight:750}

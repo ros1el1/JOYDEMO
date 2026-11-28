@@ -3,15 +3,16 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowDown, ArrowUp, ArrowUpRight, Backpack, BookOpen, Bookmark, CalendarPlus, Check, Clock3, GripVertical, List, Map, MapPin, Music2, Plus, Search, ThumbsUp, Wallet } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpRight, Backpack, BookOpen, Bookmark, CalendarPlus, Check, Clock3, GripVertical, Lightbulb, List, Map, MapPin, Plus, Search, Sparkles, ThumbsUp, Wallet } from 'lucide-react'
 import { cloud, placesEnabled } from './cloud'
 import { dayBlocks, uid, type Activity, type Block, type Poll, type Trip } from './data'
+import { budgetSummary, highestEstimate, money, starterItinerary } from './planning'
 import { dayISO, dayName, External, calendarUrl, googleRoute, googleSearch, safeUrl, timeLabel } from './ui'
 
 export type ChangeTrip = (change: (trip: Trip) => Trip) => void
 export type OpenSheet = (title: string, render: (close: () => void) => ReactNode) => void
 export type Notify = (message: string, undo?: () => void) => void
-export type PlannerProps = { trip: Trip; change: ChangeTrip; open: OpenSheet; notify: Notify; go: (path: string) => void; readOnly?: boolean; vote?: (poll: Poll, index: number) => void }
+export type PlannerProps = { trip: Trip; change: ChangeTrip; open: OpenSheet; notify: Notify; go: (path: string) => void; readOnly?: boolean; budget?: string; budgetBand?: number | null; vote?: (poll: Poll, index: number) => void }
 
 export function PollCard({ poll, vote, suggest, pick }: { poll: Poll; vote?: (index: number) => void; suggest?: () => void; pick?: (index: number) => void }) {
   const closed = poll.closed || (Number.isFinite(Date.parse(poll.deadline)) && Date.parse(poll.deadline) <= Date.now())
@@ -75,7 +76,7 @@ export function ActivityForm({ trip, initial, day, block, save }: { trip: Trip; 
     if (!title.trim()) { setError('Enter a name for this activity.'); return }
     const url = safeUrl(get('url'))
     if (get('url') && !url) { setError('Enter a booking link starting with https://.'); return }
-    save({ ...initial, id: initial?.id || uid(), title: title.trim(), day: Number(get('day')), block: get('block') as Block,
+    save({ ...initial, draft: false, id: initial?.id || uid(), title: title.trim(), day: Number(get('day')), block: get('block') as Block,
       kind: get('kind'), address: address.trim(), area: get('area'), time: get('time'), duration: Number(get('duration')) || undefined,
       price: get('price'), provider: get('provider'), url, notes: get('notes') })
   }
@@ -89,16 +90,21 @@ export function ActivityForm({ trip, initial, day, block, save }: { trip: Trip; 
     <div className="form-grid"><label>Time<input type="time" name="time" defaultValue={initial?.time} /></label><label>Duration (minutes)<input type="number" min="1" max="1440" name="duration" defaultValue={initial?.duration} /></label></div>
     <label>Category<select name="kind" defaultValue={initial?.kind || 'Activity'}>{[...new Set(['Activity', 'Food', 'Tour', 'Stay', 'Travel', 'Outdoors', 'Shopping', 'Culture', initial?.kind || 'Activity'])].map(cat => <option key={cat}>{cat}</option>)}</select></label>
     <label>Address<input value={address} onChange={event => setAddress(event.target.value)} maxLength={200} /></label>
-    <div className="form-grid"><label>Neighborhood<input name="area" defaultValue={initial?.area} maxLength={80} /></label><label>Price estimate<input name="price" defaultValue={initial?.price} maxLength={35} placeholder="e.g. $25" /></label></div>
-    <div className="form-grid"><label>Booking provider<input name="provider" defaultValue={initial?.provider} maxLength={65} placeholder="e.g. Airbnb" /></label><label>Booking link<input type="url" name="url" defaultValue={initial?.url} placeholder="https://…" /></label></div>
+    <div className="form-grid"><label>Neighborhood<input name="area" defaultValue={initial?.area} maxLength={80} /></label><label>Estimated cost per person<input name="price" defaultValue={initial?.price} maxLength={35} placeholder="e.g. Free or 25–40" /></label></div>
+    <div className="form-grid"><label>Booking provider<input name="provider" defaultValue={initial?.provider} maxLength={65} placeholder="e.g. Airbnb" /></label><label>{initial?.linkKind === 'map' ? 'Maps link' : initial?.linkKind === 'reference' ? 'Reference link' : 'Booking link'}<input type="url" name="url" defaultValue={initial?.url} placeholder="https://…" /></label></div>
     <label>Things to know<textarea name="notes" defaultValue={initial?.notes} maxLength={1200} placeholder="What to wear, what to bring, hours, booking details…" /></label>
     {error && <p className="form-error" role="alert">{error}</p>}<button className="primary" type="submit">{initial ? 'Save changes' : 'Add activity'}</button>
   </form>
 }
-export function editActivity(open: OpenSheet, trip: Trip, change: ChangeTrip, notify: Notify, day = -1, block: Block = 'Morning', item?: Activity) {
+export function editActivity(open: OpenSheet, trip: Trip, change: ChangeTrip, notify: Notify, day = -1, block: Block = 'Morning', item?: Activity, budget?: string, budgetBand?: number | null) {
   open(item ? 'Edit activity' : 'Add an activity', close => <ActivityForm trip={trip} day={day} block={block} initial={item} save={activity => {
     change(current => ({ ...current, items: item ? current.items.map(entry => entry.id === activity.id ? activity : entry) : [...current.items, activity] }))
-    close(); notify(item ? 'Activity updated.' : activity.day === -1 ? 'Saved to Ideas.' : 'Added to your itinerary.')
+    const price = highestEstimate(activity.price)
+    const remaining = budgetSummary(trip, budget, budgetBand).remaining
+    const previous = item && item.day >= 0 ? highestEstimate(item.price) ?? 0 : 0
+    const over = activity.day >= 0 && price !== undefined && remaining !== undefined && price > remaining + previous
+    const result = activity.day === -1 ? 'Saved to Ideas.' : item ? 'Activity updated.' : 'Added to your itinerary.'
+    close(); notify(over ? result + ' Check your budget.' : result)
   }} />)
 }
 export function mapSheet(open: OpenSheet, trip: Trip, day?: number) {
@@ -122,7 +128,7 @@ function SortableItem({ item, children, onOpen, onLike, readOnly }: { item: Acti
   return <article ref={sort.setNodeRef} style={{ transform: CSS.Transform.toString(sort.transform), transition: sort.transition }} className={`card itinerary-item ${sort.isDragging ? 'dragging' : ''}`}>
     <div className="item-main">
       {!readOnly && <button ref={sort.setActivatorNodeRef} type="button" aria-label={'Reorder ' + item.title} className="grip icon-button" {...sort.attributes} {...sort.listeners}><GripVertical size={20} /></button>}
-      <button className="item-copy" onClick={onOpen}><strong>{item.title}</strong><small>{[timeLabel(item.time), item.area || item.address, item.price].filter(Boolean).join(', ') || (item.day < 0 ? 'Unscheduled idea' : item.kind || 'Activity')}</small></button>
+      <button className="item-copy" onClick={onOpen}><strong>{item.title}</strong>{item.draft && <span className="draft-label">Draft</span>}<small>{[timeLabel(item.time), item.area || item.address, item.price].filter(Boolean).join(', ') || (item.day < 0 ? 'Unscheduled idea' : item.kind || 'Activity')}</small></button>
       {item.booked && <Check size={18} className="success-text" aria-label="Booked" />}
       {!readOnly && <button className={'like-button ' + (item.liked ? 'liked' : '')} aria-pressed={!!item.liked} onClick={onLike} aria-label={'Like ' + item.title}><ThumbsUp size={16} /> {item.votes || 0}</button>}
     </div>{children}
@@ -156,10 +162,19 @@ function PlanBForm({ item, destination, swap }: { item: Activity; destination: s
     <SingleInput label="Or enter a replacement" submitLabel="Swap it" submit={title => swap({ id: uid(), title, day: item.day, block: item.block, kind: item.kind })} />
   </div>
 }
-export function Itinerary({ trip, change, open, notify, go, readOnly, vote, initialDay }: PlannerProps & { initialDay?: number }) {
+export function Itinerary({ trip, change, open, notify, go, readOnly, budget, budgetBand, vote, initialDay }: PlannerProps & { initialDay?: number }) {
   const [day, setDay] = useState(initialDay ?? (trip.id === 'nyc' ? 1 : 0))
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const items = trip.items.filter(item => item.day === day)
+  const hasItinerary = trip.items.some(item => item.day >= 0)
+  const remaining = budgetSummary(trip, budget, budgetBand).remaining
+  const board = '/trip/' + trip.id + '/ideas'
+  const generate = () => {
+    const draft = starterItinerary(trip, budget)
+    if (!draft.length) { notify('Choose a destination in Overview to generate an itinerary.'); return }
+    change(current => current.items.some(item => item.day >= 0) ? current : { ...current, items: [...current.items, ...draft] })
+    setDay(0); notify('Draft itinerary generated.')
+  }
   const poll = day === 1 && trip.id === 'nyc' ? trip.polls.find(poll => poll.id === 'nyc-lunch') : undefined
   const ordered = day === -1 ? items : dayBlocks.flatMap(block => items.filter(item => item.block === block))
   const like = (id: string) => change(current => ({ ...current, items: current.items.map(item => item.id === id ? {
@@ -167,22 +182,25 @@ export function Itinerary({ trip, change, open, notify, go, readOnly, vote, init
   } : item) }))
   return <div className="itinerary">
     {!readOnly && <><p className="eyebrow shortcuts-label">Shortcuts picked for this trip</p><div className="horizontal shortcuts">
-      <button className="card shortcut" onClick={() => go('/trip/' + trip.id + '/budget')}><span className="icon-tile mint"><Wallet size={19} /></span><span><strong>Budget</strong><small>{trip.id === 'nyc' ? '$560–720, on track' : 'Flight & trip costs'}</small></span></button>
-      <button className="card shortcut" onClick={() => go('/trip/' + trip.id + '/packing')}><span className="icon-tile tan"><Backpack size={19} /></span><span><strong>Packing list</strong><small>{trip.id === 'nyc' ? '20+ outfit inspo' : 'Get ready to go'}</small></span></button>
-      <button className="card shortcut" onClick={() => go('/trip/' + trip.id + '/inspo')}><span className="icon-tile"><Music2 size={19} /></span><span><strong>Inspo board</strong><small>Save your finds</small></span></button>
+      <button className="card shortcut" onClick={() => go('/trip/' + trip.id + '/budget')}><span className="icon-tile mint"><Wallet size={19} /></span><span><strong>Budget</strong><small>{remaining !== undefined ? money(Math.abs(remaining), trip.currency) + (remaining < 0 ? ' over budget' : ' left to plan') : 'Estimated trip costs'}</small></span></button>
+      <button className="card shortcut" onClick={() => go('/trip/' + trip.id + '/packing')}><span className="icon-tile tan"><Backpack size={19} /></span><span><strong>Packing list</strong><small>Personal & shared</small></span></button>
+      <button className="card shortcut" onClick={() => go(board)}><span className="icon-tile"><Lightbulb size={19} /></span><span><strong>Ideas board</strong><small>Collect and plan</small></span></button>
     </div></>}
     <div className="day-controls"><div className="horizontal day-tabs">
       {Array.from({ length: trip.length }, (_, index) => <button key={index} className="btn-outline" aria-pressed={day === index} onClick={() => { setDay(index); history.replaceState({}, '', appPath('/trip/' + trip.id + '/plan/day/' + index)) }}>{dayName(trip, index)}</button>)}
-      <button className="btn-outline" aria-pressed={day === -1} onClick={() => { setDay(-1); history.replaceState({}, '', appPath('/trip/' + trip.id + '/plan')) }}>Ideas{trip.items.some(item => item.day === -1) ? ' · ' + trip.items.filter(item => item.day === -1).length : ''}</button>
-    </div>{!readOnly && <button className="text-button" onClick={() => editActivity(open, trip, change, notify, day)}><Plus size={19} /> Add</button>}</div>
+      {!readOnly && <button className="btn-outline" onClick={() => go(board)}>Ideas · {trip.items.filter(item => item.day < 0).length}</button>}
+    </div>{!readOnly && <button className="text-button" onClick={() => editActivity(open, trip, change, notify, day, 'Morning', undefined, budget, budgetBand)}><Plus size={19} /> Add</button>}</div>
     {conflicts(items) && <p className="notice">Some activities overlap. Check their start times.</p>}
     {!items.length && !poll && <div className="card empty"><List /><h3>{day === -1 ? 'No ideas saved yet' : 'Nothing planned yet'}</h3><p>{day === -1 ? 'Save places here before picking a day.' : 'Start with a place, meal, or activity.'}</p>
-      {!readOnly && <button className="btn-outline" onClick={() => editActivity(open, trip, change, notify, day)}><Plus size={18} /> Add activity</button>}</div>}
+      {!readOnly && <div className="button-row">
+        {!hasItinerary && <button className="primary" onClick={generate}><Sparkles size={17} /> Generate draft itinerary</button>}
+        <button className="btn-outline" onClick={() => editActivity(open, trip, change, notify, day, 'Morning', undefined, budget, budgetBand)}><Plus size={18} /> Add activity</button>
+      </div>}</div>}
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={({ active, over }) => {
       if (!over || active.id === over.id) return
       const moved = ordered.find(item => item.id === active.id); const target = ordered.find(item => item.id === over.id)
       if (!moved || !target) return
-      change(current => ({ ...current, items: arrayMove(current.items.map(item => item.id === moved.id ? { ...item, block: target.block } : item),
+      change(current => ({ ...current, items: arrayMove(current.items.map(item => item.id === moved.id ? { ...item, block: target.block, draft: false } : item),
         current.items.findIndex(item => item.id === moved.id), current.items.findIndex(item => item.id === target.id)) }))
       notify('Activity moved.')
     }}>
@@ -205,7 +223,7 @@ export function Itinerary({ trip, change, open, notify, go, readOnly, vote, init
   </div>
 }
 
-export function ActivityScreen({ trip, item, change, open, notify, readOnly }: Omit<PlannerProps, 'go'> & { item: Activity }) {
+export function ActivityScreen({ trip, item, change, open, notify, readOnly, budget, budgetBand }: Omit<PlannerProps, 'go'> & { item: Activity }) {
   const update = (edit: (item: Activity) => Activity) => change(current => ({ ...current, items: current.items.map(entry => entry.id === item.id ? edit(entry) : entry) }))
   const move = (by: number) => {
     change(current => {
@@ -226,12 +244,12 @@ export function ActivityScreen({ trip, item, change, open, notify, readOnly }: O
       {item.notes && <div><h3>Things to know</h3><p>{item.notes}</p></div>}
       {item.confirmation && !readOnly && <p className="muted">{item.confirmation}</p>}
     </div>
-    <div className="button-row"><External className="primary" href={safeUrl(item.url)}><ArrowUpRight size={17} /> {item.kind === 'Food' ? 'Reserve' : 'Book'}{item.provider ? ' on ' + item.provider : ''}</External>
+    <div className="button-row"><External className="primary" href={safeUrl(item.url)}><ArrowUpRight size={17} /> {item.linkKind === 'map' ? 'Open in Google Maps' : item.linkKind === 'reference' ? 'Open source link' : (item.kind === 'Food' ? 'Reserve' : 'Book') + (item.provider ? ' on ' + item.provider : '')}</External>
       <External href={calendarUrl(trip, item)}><CalendarPlus size={18} /> Google Calendar</External>
       {item.kind === 'Food' && <External href="https://beliapp.com/">Open Beli</External>}
     </div>
     {!readOnly && <>
-      <div className="button-row"><button className="btn-outline" onClick={() => editActivity(open, trip, change, notify, item.day, item.block, item)}>{item.day === -1 ? 'Add to day' : 'Edit activity'}</button>
+      <div className="button-row"><button className="btn-outline" onClick={() => editActivity(open, trip, change, notify, item.day, item.block, item, budget, budgetBand)}>{item.day === -1 ? 'Add to day' : 'Edit activity'}</button>
       <button className="btn-outline" onClick={() => planB(open, item, change, notify, trip.destination)}>Find a plan B</button>
       <button className="btn-outline" onClick={() => {
         if (item.booked) { update(entry => ({ ...entry, booked: false, confirmation: undefined })); notify('Booking status updated.'); return }

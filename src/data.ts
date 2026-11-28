@@ -5,13 +5,13 @@ export type Person = { initials: string; name: string; rsvp: RSVP; city?: string
 export type Activity = {
   id: string; title: string; day: number; block: Block; time?: string; area?: string; address?: string; price?: string;
   duration?: number; notes?: string; url?: string; provider?: string; kind?: string; votes?: number; liked?: boolean;
-  booked?: boolean; confirmation?: string; photo?: string; backups?: Omit<Activity, 'backups'>[]; comments?: string[];
+  booked?: boolean; confirmation?: string; draft?: boolean; pinId?: string; linkKind?: 'booking' | 'map' | 'reference'; photo?: string; backups?: Omit<Activity, 'backups'>[]; comments?: string[];
 }
 export type Poll = {
   id: string; question: string; deadline: string; options: { label: string; detail?: string; votes: number; start?: string; end?: string }[];
   choice?: number; closed?: boolean; winner?: number; multiple?: boolean; anonymous?: boolean; reveal?: boolean; choices?: number[];
 }
-export type Pin = { id: string; title: string; url?: string; photo?: string; source: string }
+export type Pin = { id: string; title: string; url?: string; photo?: string; source: string; category?: 'inspo' | 'address' | 'link'; address?: string; note?: string }
 export type Arrival = { person: Person; route: string; time: string; status: string; minutes: number }
 export type Trip = {
   id: string; name: string; destination: string; type: string; status: Status; start: string; end: string; length: number;

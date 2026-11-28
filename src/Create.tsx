@@ -59,6 +59,7 @@ export function CreateTrip({ template, previous, person, close, save }: { templa
         {previous && <p className="muted">Start with the same travel group from {previous.name}.</p>}
       </>}
       {step === 1 && <>
+        <p className="muted">Choose a destination to start with a draft itinerary.</p>
         <label><span><MapPin size={16} className="inline-icon" /> Destination</span><input list="trip-destinations" value={destination} onChange={event => { setDestination(event.target.value); setUndecided(false) }} placeholder="City or region" maxLength={100} /><datalist id="trip-destinations">{destinations.map(value => <option key={value} value={value} />)}</datalist></label>
         <button className="btn-outline" type="button" aria-pressed={undecided} onClick={() => { setUndecided(!undecided); setDestination('') }}><Compass size={18} /> Help us decide</button>
         <fieldset><legend>Pick up to three vibes</legend><div className="chips">{[...new Set([...vibes, ...tags])].map(value => <button className="chip" type="button" aria-pressed={tags.includes(value)} disabled={tags.length === 3 && !tags.includes(value)} key={value} onClick={() => setTags(tags.includes(value) ? tags.filter(tag => tag !== value) : [...tags, value])}>{value}</button>)}</div></fieldset>

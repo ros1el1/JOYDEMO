@@ -3,11 +3,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Check, Download, Link2, Map, Plus, Share2, X } from 'lucide-react'
 import { austin, blankTrip, images, lisbon, me, nyc, pastTrips, profileDefault, templates, tulum, type Person, type RSVP, type Template, type Trip } from './data'
 import { ActivityScreen, Itinerary, mapSheet, patchPoll, type OpenSheet, type Notify, type PlannerProps } from './Planner'
-import { Arrivals, Budget, Inspo, Overview, Packing, People, PreviewTrip, Today, Votes, type TripProps } from './TripViews'
+import { Arrivals, Budget, Overview, Packing, People, PreviewTrip, Today, Votes, type TripProps } from './TripViews'
 import { Explore, Plans, ProfileScreen, Recap, TemplateScreen } from './Discovery'
 import { Header, Nav, Sheet, StatusBar, dates, statusOf } from './ui'
 import Home from './Home'
 import { CreateTrip } from './Create'
+import { IdeasBoard } from './Ideas'
+import { packingSuggestions, starterItinerary } from './planning'
 import { useStored } from './storage'
 import type { Session } from '@supabase/supabase-js'
 import { AuthForm } from './Auth'
@@ -53,7 +55,7 @@ function shareDialog(open: OpenSheet, notify: Notify, title: string, url: string
     {!!navigator.share && <button className="btn-outline" onClick={() => void navigator.share({ title, url }).catch(() => {})}><Share2 size={17} /> Share</button>}</div>
   </div>)
 }
-const titles: Record<string, string> = { inspo: 'Inspo board', budget: 'Budget & costs', packing: 'Packing list', today: 'Today’s plan' }
+const titles: Record<string, string> = { ideas: 'Ideas board', inspo: 'Ideas board', budget: 'Trip budget', packing: 'Packing list', today: 'Today’s plan' }
 
 export default function App() {
   const [path, setPath] = useState(currentRoute)
@@ -202,11 +204,16 @@ export default function App() {
   const active = base === 'plans' ? '/plans' : base === 'world' ? '/world' : base === 'you' ? '/you' : '/'
   const selectedTemplate = templates.find(template => template.id === id)
 
-  async function saveTrip(trip: Trip, budget: string) {
+  async function saveTrip(initial: Trip, budget: string) {
+    const items = initial.items.length ? initial.items : starterItinerary(initial, budget)
+    const trip = { ...initial, items }
+    trip.packing = [...trip.packing, ...packingSuggestions(trip, sourceTrips)]
     if (cloud && cloudUser) {
       try {
         const result = await cloud.rpc('create_trip', { tid: trip.id, payload: sharedPayload(trip), display_name: profile.name, city: profile.city })
         if (result.error) throw result.error
+        const personal = trip.packing.filter(item => item.personal)
+        if (personal.length) savePersonalPacking(current => ({ ...current, [cloudUser + ':' + trip.id]: personal }))
         if (budget) await saveCloudBudget(trip.id, cloudUser, budget).catch(cloudError)
         await refreshCloud(cloudUser)
       } catch (error) { cloudError(error); return }
@@ -286,9 +293,10 @@ export default function App() {
     const trip = routeTrip
     const meta = cloudTrips.find(entry => entry.trip.id === id)?.meta
     const planner: PlannerProps = { trip, change: change => updateTrip(trip.id, change), open, notify: say, go,
+      budget: demo ? budgets[trip.id] || '' : meta?.budget || '', budgetBand: meta?.band,
       vote: cloudUser ? (poll, index) => { void castCloudVote(trip.id, poll, index).then(() => refreshCloud(cloudUser)).catch(cloudError) } : undefined }
     const props: TripProps = { ...planner, isOrganizer: demo ? trip.people.some(person => person.name === 'You' && person.role === 'Organizer') : meta?.role !== 'member',
-      budget: demo ? budgets[trip.id] || '' : meta?.budget || '', budgetBand: meta?.band, availabilityCounts: meta?.availabilityCounts, memberAvailability: meta?.memberAvailability,
+      availabilityCounts: meta?.availabilityCounts, memberAvailability: meta?.memberAvailability,
       onAvailability: cloudUser ? (day, state) => { void markCloudAvailability(trip.id, cloudUser, day, state).then(() => refreshCloud(cloudUser)).catch(cloudError) } : undefined,
       saveBudget: value => {
         if (cloudUser) { void saveCloudBudget(trip.id, cloudUser, value).then(() => refreshCloud(cloudUser)).then(() => say('Private budget saved.')).catch(cloudError); return }
@@ -309,7 +317,7 @@ export default function App() {
     } else if (section === 'arrivals') page = <Arrivals {...planner} />
     else if (section && titles[section]) {
       page = <div className="screen"><Header title={titles[section]} subtitle={trip.name} back={() => go(route + '/plan')} />
-        {section === 'inspo' && <Inspo {...planner} />}{section === 'packing' && <Packing {...planner} />}
+        {(section === 'ideas' || section === 'inspo') && <IdeasBoard key={trip.id} {...planner} />}{section === 'packing' && <Packing {...planner} history={sourceTrips} />}
         {section === 'budget' && <Budget {...props} />}{section === 'today' && <Today {...planner} />}
       </div>
     } else {

@@ -1,12 +1,12 @@
-import { photoPath } from './paths'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { ArrowUpRight, CalendarDays, CalendarPlus, Camera, Check, ChevronRight, Clipboard, Compass, Download, ExternalLink, ImagePlus, Link2, MapPin, Navigation, Plane, Plus, Share, SlidersHorizontal, Wallet } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, CalendarPlus, Check, ChevronRight, Clipboard, Download, ImagePlus, Link2, MapPin, Navigation, Plane, Plus, Share, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { coverFor, images, me, uid, type Poll, type Trip } from './data'
-import { Avatar, AvatarStack, Badge, Cover, External, Header, calendarUrl, dates, dayName, downloadCalendar, flights, googleSearch, readPhoto, safeUrl, statusOf, timeLabel } from './ui'
-import { PollCard, cast, patchPoll, planB, SingleInput, suggestOption, type ChangeTrip, type Notify, type PlannerProps } from './Planner'
+import { Avatar, AvatarStack, Badge, Cover, External, Header, calendarUrl, dates, dayName, downloadCalendar, flights, googleSearch, readPhoto, statusOf, timeLabel } from './ui'
+import { budgetSummary, highestEstimate, money, packingSuggestions } from './planning'
+import { PollCard, cast, patchPoll, planB, SingleInput, suggestOption, type PlannerProps } from './Planner'
 
-export type TripProps = PlannerProps & { share: (mode: 'join' | 'view') => Promise<void>; isOrganizer: boolean; budget: string; saveBudget: (value: string) => void; budgetBand?: number | null; profileCity: string; roster?: Trip['people']; onAvailability?: (day: string, state?: 'free' | 'maybe' | 'busy') => void; availabilityCounts?: Record<string, {free: number; maybe: number; busy: number}>; memberAvailability?: Record<string, NonNullable<Trip['availability']>> }
+export type TripProps = PlannerProps & { share: (mode: 'join' | 'view') => Promise<void>; isOrganizer: boolean; saveBudget: (value: string) => void; profileCity: string; roster?: Trip['people']; onAvailability?: (day: string, state?: 'free' | 'maybe' | 'busy') => void; availabilityCounts?: Record<string, {free: number; maybe: number; busy: number}>; memberAvailability?: Record<string, NonNullable<Trip['availability']>> }
 export function Overview({ trip, change, open, notify, go, share, isOrganizer, profileCity, onAvailability, availabilityCounts, memberAvailability }: TripProps) {
   const status = statusOf(trip)
   const publish = () => {
@@ -88,18 +88,32 @@ export function Availability({ trip, change, open, notify, onAvailability, avail
     }
   }).filter(window => window.length === trip.length && window.free > 0).sort((a, b) => b.free - a.free || a.maybe - b.maybe).slice(0, 3)
   return <section className="card compact stack"><div className="row-between"><h3>Date availability</h3><button className="text-button" onClick={() => open('Choose a date', close => <form className="form-stack" onSubmit={event => { event.preventDefault(); const value = String(new FormData(event.currentTarget).get('date')); if (value) setMonth(parseISO(value)); close() }}><label>Start from<input type="date" name="date" required /></label><button className="primary">Show dates</button></form>)}><CalendarDays size={16} /> {format(month, 'MMM yyyy')}</button></div>
-    <p className="muted">Tap a date to cycle through Free, Maybe, and Busy.</p><div className="availability">{days.map(day => {
+    <p className="muted">Choose a date, then say whether you can travel.</p>
+    <div className="availability-legend" aria-label="Availability choices"><span className="free">Free</span><span className="maybe">Maybe</span><span className="busy">Busy</span></div>
+    <div className="availability">{days.map(day => {
       const key = format(day, 'yyyy-MM-dd')
       const value = trip.availability?.[key]
-      return <button key={key} className={'availability-day ' + (value || '')} aria-label={format(day, 'MMMM d') + ', ' + (value || 'unmarked') + (availabilityCounts?.[key] ? ', ' + availabilityCounts[key].free + ' travelers free' : '')} title={availabilityCounts?.[key] ? availabilityCounts[key].free + ' free · ' + availabilityCounts[key].maybe + ' maybe' : undefined} onClick={() => {
-        const next = value === 'busy' ? undefined : value === 'free' ? 'maybe' : value === 'maybe' ? 'busy' : 'free'
+      const update = (next?: 'free' | 'maybe' | 'busy') => {
         if (onAvailability) { onAvailability(key, next); return }
         change(current => {
-        const availability = { ...current.availability }
-        if (value === 'busy') delete availability[key]
-        else availability[key] = value === 'free' ? 'maybe' : value === 'maybe' ? 'busy' : 'free'
-        return { ...current, availability }
-      })}}><small>{format(day, 'EEEEE')}</small><strong>{day.getDate()}</strong>{availabilityCounts?.[key]?.free ? <span className="free-count">{availabilityCounts[key].free}</span> : null}</button>
+          const availability = { ...current.availability }
+          if (next) availability[key] = next
+          else delete availability[key]
+          return { ...current, availability }
+        })
+      }
+      return <button key={key} className={'availability-day ' + (value || '')}
+        aria-label={format(day, 'MMMM d') + ', ' + (value || 'no response') + (availabilityCounts?.[key] ? ', ' + availabilityCounts[key].free + ' travelers free' : '')}
+        title={availabilityCounts?.[key] ? availabilityCounts[key].free + ' free · ' + availabilityCounts[key].maybe + ' maybe' : undefined}
+        onClick={() => open(format(day, 'EEEE, MMM d'), close => <div className="stack">
+          <p>Your availability for this date</p>
+          {(['free', 'maybe', 'busy'] as const).map(state => <button key={state} className={'btn-outline availability-option ' + state} aria-pressed={value === state} onClick={() => {
+            update(state); close()
+          }}><strong>{state === 'free' ? 'Free' : state === 'maybe' ? 'Maybe' : 'Busy'}</strong><span>{state === 'free' ? 'I can travel' : state === 'maybe' ? 'I might be able to travel' : 'I can’t travel'}</span></button>)}
+          {value && <button className="text-button left" onClick={() => { update(); close() }}>Clear response</button>}
+        </div>)}>
+        <small>{format(day, 'EEEEE')}</small><strong>{day.getDate()}</strong>{availabilityCounts?.[key]?.free ? <span className="free-count">{availabilityCounts[key].free}</span> : null}
+      </button>
     })}</div>
     {count.length > 0 && <><p className="muted">{availabilityCounts ? 'Best windows for the group' : 'Best windows from your availability'}</p><div className="chips">{count.map(window => <span className="chip static" key={window.start.toISOString()}>{format(window.start, 'MMM d')}–{format(window.end, 'd')}</span>)}</div>
     <button className="btn-outline" onClick={() => { change(current => ({ ...current, polls: [...current.polls, { id: uid(), question: 'Which dates work?', deadline: new Date(Date.now() + 172800000).toISOString(), options: count.map(window => ({ label: format(window.start, 'MMM d') + ' – ' + format(window.end, 'MMM d'), start: format(window.start, 'yyyy-MM-dd'), end: format(window.end, 'yyyy-MM-dd'), votes: 0 })) }] })); notify('Date vote created.') }}>Create a vote from these dates</button></>}
@@ -180,70 +194,58 @@ export function Arrivals({ trip, go, change, open, notify }: PlannerProps) {
     </div>
   </div>
 }
-export function Inspo({ trip, change, open, notify, go }: PlannerProps) {
-  return <div className="stack"><p className="muted">Save the places, photos, and ideas you want to come back to.</p>
-    <div className="button-row"><button className="primary" onClick={() => open('Add an inspiration link', close => <PinForm save={pin => { change(current => ({ ...current, pins: [...current.pins, { ...pin, id: uid() }] })); close(); notify('Saved to your board.') }} />)}><Link2 size={18} /> Paste a link</button>
-    <label className="btn-outline file-button"><Camera size={18} /> Upload photo<input type="file" accept="image/*" onChange={event => {
-      const file = event.target.files?.[0]; if (!file) return
-      void readPhoto(file).then(photo => {
-        change(current => ({ ...current, pins: [...current.pins, { id: uid(), title: file.name.replace(/\.[^.]+$/, ''), photo, source: 'Photo' }] })); notify('Photo saved.')
-      }, error => notify(error.message))
-    }} /></label></div>
-    {!trip.pins.length ? <div className="card empty"><Compass /><h3>Your board is empty</h3><p>Try saving a restaurant from Beli or a video from TikTok.</p></div> : <div className="recap-grid pin-grid">{trip.pins.map(pin => <article className="card pin-card" key={pin.id}>{pin.photo && <img src={photoPath(pin.photo)} alt="" loading="lazy" />}<div className="compact stack"><small>{pin.source}</small><strong>{pin.title}</strong>
-      <div className="button-row">{pin.url && <External href={safeUrl(pin.url)}><ExternalLink size={15} /> Open</External>}<button className="text-button" onClick={() => { change(current => ({ ...current, items: [...current.items, { id: uid(), title: pin.title, photo: pin.photo, url: pin.url, day: -1, block: 'Morning' }] })); notify('Added to Ideas.'); go('/trip/' + trip.id + '/plan/day/-1') }}>Add to Ideas</button></div>
-      {pin.photo && <button className="text-button left" onClick={() => { change(current => ({ ...current, cover: [pin.photo!, ...current.cover.filter(photo => photo !== pin.photo)].slice(0, 3) })); notify('Cover updated.') }}>Use as cover</button>}
-      <button className="text-button left" onClick={() => { change(current => ({ ...current, pins: current.pins.filter(entry => entry.id !== pin.id) })); notify('Pin removed.') }}>Remove</button></div></article>)}</div>}
+export function Packing({ trip, change, open, notify, history }: PlannerProps & { history: Trip[] }) {
+  const suggestions = packingSuggestions(trip, history)
+  return <div className="stack">
+    <div className="sage-card compact stack">
+      <div><h3>Packing suggestions</h3><p className="muted">Based on similar trips and what this trip may need.</p></div>
+      <button className="btn-outline left" disabled={!suggestions.length} onClick={() => {
+        change(current => ({ ...current, packing: [...current.packing, ...packingSuggestions(current, history)] }))
+        notify('Suggestions added to your personal list.')
+      }}><Sparkles size={17} /> {suggestions.length ? 'Add suggested items' : 'Suggestions are on your list'}</button>
+    </div>
+    {[false, true].map(personal => <section className="card compact stack" key={String(personal)}><h3>{personal ? 'Personal items' : 'Shared items'}</h3>
+      {!trip.packing.some(item => !!item.personal === personal) && <p className="muted">No items yet.</p>}
+      {trip.packing.map((item, index) => !!item.personal === personal && <label className="checkbox rule" key={index}><input type="checkbox" checked={item.done} onChange={() => change(current => ({
+        ...current, packing: current.packing.map(entry => entry.label === item.label && !!entry.personal === personal ? { ...entry, done: !entry.done } : entry),
+      }))} /><span>{item.label}{item.assigned && <small>{item.assigned}</small>}</span></label>)}
+      <button className="text-button left" onClick={() => open(personal ? 'Add a personal item' : 'Add a shared item', close => <form className="form-stack" onSubmit={event => {
+        event.preventDefault(); const data = new FormData(event.currentTarget); const label = String(data.get('item')).trim()
+        if (!label) return
+        const assigned = personal ? undefined : String(data.get('assigned') || '').trim()
+        if (trip.packing.some(item => item.label.toLowerCase() === label.toLowerCase() && !!item.personal === personal)) { notify('That item is already on your list.'); close(); return }
+        change(current => current.packing.some(item => item.label.toLowerCase() === label.toLowerCase() && !!item.personal === personal) ? current : {
+          ...current, packing: [...current.packing, { label, done: false, personal, assigned }],
+        }); close(); notify('Packing item added.')
+      }}><label>Item<input name="item" required maxLength={100} /></label>{!personal && <label>Assign to<select name="assigned"><option value="">Anyone</option>{trip.people.map(person => <option key={person.name}>{person.name}</option>)}</select></label>}<button className="primary">Add packing item</button></form>)}><Plus size={17} /> Add item</button>
+    </section>)}
   </div>
 }
-function PinForm({ save }: { save: (pin: Trip['pins'][number]) => void }) {
-  const [error, setError] = useState('')
-  return <form className="form-stack" onSubmit={event => {
-    event.preventDefault(); const data = new FormData(event.currentTarget); const url = safeUrl(String(data.get('url')))
-    if (!url) { setError('Enter a link beginning with https://.'); return }
-    const host = new URL(url).hostname.replace(/^www\./, '')
-    const source = ({ 'tiktok.com': 'TikTok', 'instagram.com': 'Instagram', 'pinterest.com': 'Pinterest', 'pin.it': 'Pinterest', 'beliapp.com': 'Beli' } as Record<string, string>)[host.split('.').slice(-2).join('.')] || 'Web'
-    save({ id: uid(), title: String(data.get('title')).trim() || host, url, source })
-  }}><label>Link<input name="url" type="url" required placeholder="https://…" /></label><label>Title (optional)<input name="title" maxLength={110} /></label>{error && <p role="alert">{error}</p>}<button className="primary">Save pin</button></form>
-}
-export function Packing({ trip, change, open, notify }: PlannerProps) {
-  return <div className="stack">{[false, true].map(personal => <section className="card compact stack" key={String(personal)}><h3>{personal ? 'Personal items' : 'Shared items'}</h3>
-    {trip.packing.map((item, index) => !!item.personal === personal && <label className="checkbox rule" key={index}><input type="checkbox" checked={item.done} onChange={() => change(current => ({ ...current, packing: current.packing.map((entry, i) => i === index ? { ...entry, done: !entry.done } : entry) }))} /><span>{item.label}{item.assigned && <small>{item.assigned}</small>}</span></label>)}
-    <button className="text-button left" onClick={() => open(personal ? 'Add a personal item' : 'Add a shared item', close => <form className="form-stack" onSubmit={event => {
-      event.preventDefault(); const data = new FormData(event.currentTarget); const label = String(data.get('item')).trim()
-      if (!label) return
-      change(current => ({ ...current, packing: [...current.packing, { label, done: false, personal, assigned: personal ? undefined : String(data.get('assigned') || '').trim() }] })); close(); notify('Packing item added.')
-    }}><label>Item<input name="item" required maxLength={100} /></label>{!personal && <label>Assign to<select name="assigned"><option value="">Anyone</option>{trip.people.map(person => <option key={person.name}>{person.name}</option>)}</select></label>}<button className="primary">Add packing item</button></form>)}><Plus size={17} /> Add item</button>
-  </section>)}</div>
-}
+
 export function Budget({ trip, change, open, notify, budget, saveBudget, budgetBand, profileCity, isOrganizer }: TripProps) {
+  const summary = budgetSummary(trip, budget, budgetBand)
   const currency = trip.currency || 'USD'
-  const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value)
-  const total = trip.expenses.reduce((sum, expense) => sum + expense.amount, 0)
-  const travelers = trip.people.filter(person => person.rsvp !== 'out').map(person => person.name)
-  const balances = travelers.map(name => ({
-    name,
-    balance: trip.expenses.reduce((sum, expense) => sum + (expense.payer === name ? expense.amount : 0) - (expense.split ? expense.split[name] ?? 0 : expense.amount / travelers.length), 0),
-  }))
-  const addExpense = (event: FormEvent<HTMLFormElement>, close: () => void) => {
-    event.preventDefault(); const data = new FormData(event.currentTarget)
-    const label = String(data.get('label')).trim(); const payer = String(data.get('payer')); const amount = Number(data.get('amount'))
-    if (!label || !Number.isFinite(amount) || amount <= 0) return
-    change(current => ({ ...current, expenses: [...current.expenses, { label, amount, payer }] })); close(); notify('Expense added.')
-  }
+  const formatMoney = (value: number) => money(value, currency)
   return <div className="stack">
-    <div className="card compact stack"><h3>Roundtrip flights</h3><p>{trip.flightBudget || 'Set a flight budget after comparing prices from your departure city.'}</p>
-      <div className="button-row"><External href={trip.destination ? flights(profileCity || 'your city', trip.destination, trip.start, trip.end) : undefined}><Plane size={17} /> Compare Google Flights</External><External href="https://travel.capitalone.com/">Capital One Travel <ArrowUpRight size={15} /></External></div>
-      {isOrganizer && <button className="text-button left" onClick={() => open('Flight budget', close => <SingleInput label="Estimated roundtrip price per person" initial={trip.flightBudget} submitLabel="Save estimate" submit={flightBudget => { change(current => ({ ...current, flightBudget })); close(); notify('Flight budget saved.') }} />)}>Edit flight budget</button>}</div>
+    <section className="card compact stack">
+      <h3>Trip estimate per person</h3>
+      <div className="row-between rule"><span>Roundtrip flights</span><strong>{summary.flights === undefined ? 'No estimate' : formatMoney(summary.flights)}</strong></div>
+      <div className="row-between rule"><span>Activities with estimates</span><strong>{summary.priced ? formatMoney(summary.activities) : 'No estimates'}</strong></div>
+      <div className="row-between rule"><span>Known estimates</span><strong>{summary.flights !== undefined || summary.priced ? formatMoney(summary.total) : '—'}</strong></div>
+      {summary.remaining !== undefined && <p className={summary.remaining < 0 ? 'notice' : 'success-text'}><strong>{summary.remaining < 0 ? formatMoney(-summary.remaining) + ' over budget' : formatMoney(summary.remaining) + ' left to plan'}</strong> per person</p>}
+      <p className="muted">Uses the high end of price ranges. Add estimates for lodging, meals, and other costs as itinerary items. {summary.unpriced ? `${summary.unpriced} scheduled ${summary.unpriced === 1 ? 'item has no price' : 'items have no prices'} yet.` : ''}</p>
+      {!!summary.priced && <details><summary>See activity estimates</summary><div className="stack">{trip.items.filter(item => item.day >= 0 && highestEstimate(item.price) !== undefined).map(item => <div className="row-between rule" key={item.id}><span>{item.title}</span><strong>{formatMoney(highestEstimate(item.price)!)}</strong></div>)}</div></details>}
+    </section>
+    <section className="card compact stack"><h3>Roundtrip flights</h3><p>{trip.flightBudget || 'Compare fares from your departure city, then add an estimate.'}</p>
+      <div className="button-row"><External href={trip.destination ? flights(profileCity || 'your city', trip.destination, trip.start, trip.end) : undefined}><Plane size={17} /> Compare Google Flights</External></div>
+      {isOrganizer && <button className="text-button left" onClick={() => open('Flight budget', close => <SingleInput label="Estimated roundtrip price per person" initial={trip.flightBudget} submitLabel="Save estimate" submit={flightBudget => { change(current => ({ ...current, flightBudget })); close(); notify('Flight estimate saved.') }} />)}>Edit flight estimate</button>}
+    </section>
     <section className="card compact stack"><h3>Private budget comfort</h3><p className="muted">Only you see your number. The group sees an anonymous comfort range after at least three members respond.</p>
-      {budgetBand != null && <p><strong>Group comfort range</strong> · Up to {money(budgetBand)} per person</p>}
+      {budgetBand != null && <p><strong>Group comfort range</strong> · Up to {formatMoney(budgetBand)} per person</p>}
       <form className="form-stack" onSubmit={event => { event.preventDefault(); saveBudget(String(new FormData(event.currentTarget).get('amount') || '')) }}>
         <label>Your maximum per person ({currency})<input key={budget} name="amount" type="number" min="0" max="1000000" defaultValue={budget} /></label><button className="btn-outline">Save private budget</button>
-      </form></section>
-    <section className="card compact stack"><div className="row-between"><h3>Shared expenses</h3><strong>{money(total)}</strong></div>{trip.expenses.map((expense, index) => <div key={index} className="row-between rule"><div><strong>{expense.label}</strong><small>Paid by {expense.payer} · split equally</small></div><span>{money(expense.amount)}</span></div>)}
-      {!trip.expenses.length && <p className="muted">No expenses added yet.</p>}
-      <button className="text-button left" onClick={() => open('Add shared expense', close => <form className="form-stack" onSubmit={event => addExpense(event, close)}><label>What was it for?<input name="label" required maxLength={100} /></label><label>Amount ({currency})<input name="amount" type="number" required min=".01" max="1000000" step=".01" /></label><label>Paid by<select name="payer">{travelers.map(name => <option key={name}>{name}</option>)}</select></label><p className="muted">Split equally among {travelers.length} travelers.</p><button className="primary"><Wallet size={18} /> Add expense</button></form>)}><Plus size={17} /> Add expense</button>
+      </form>
     </section>
-    {!!trip.expenses.length && <section className="card compact stack"><h3>Settle up</h3>{balances.map(({ name, balance }) => <div key={name} className="row-between rule"><span>{name}</span><span className={balance > 0 ? 'success-text' : 'muted'}>{balance > 0.005 ? 'Gets ' + money(balance) : balance < -0.005 ? 'Owes ' + money(-balance) : 'Settled'}</span></div>)}<div className="button-row"><External href="https://venmo.com/">Venmo</External><External href="https://www.paypal.com/">PayPal</External><External href="https://cash.app/">Cash App</External></div></section>}
   </div>
 }
 export function Today({ trip, change, open, notify, go }: PlannerProps) {
