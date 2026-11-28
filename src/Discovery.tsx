@@ -1,3 +1,4 @@
+import { photoPath } from './paths'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { addDays, addMonths, differenceInCalendarDays, endOfMonth, format, parseISO, startOfMonth } from 'date-fns'
 import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Compass, Download, MapPin, Play, Search, Share, X } from 'lucide-react'
@@ -150,7 +151,7 @@ export function Recap({ trip, story, go, notify, next }: { trip: Trip; story: bo
   const count = isNYC ? '4 days, 7 friends, 11 spots' : trip.length + ' days, ' + trip.people.length + ' travelers, ' + trip.items.filter(item => item.day >= 0).length + ' spots'
   async function shareStory() {
     try {
-      const image = new Image(); image.src = pictures[slide] || pictures[0]; await image.decode()
+      const image = new Image(); image.src = photoPath(pictures[slide] || pictures[0]); await image.decode()
       const canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = 1920
       const ctx = canvas.getContext('2d')!
       ctx.fillStyle = '#1f2b25'; ctx.fillRect(0, 0, 1080, 1920)
@@ -171,22 +172,22 @@ export function Recap({ trip, story, go, notify, next }: { trip: Trip; story: bo
   if (story) return <div className="screen story-screen"><div className="story-progress">{pictures.map((_, index) => <button key={index} aria-label={'Show slide ' + (index + 1)} aria-current={index === slide ? 'step' : undefined} onClick={() => setSlide(index)} />)}</div>
     <div className="story-brand"><span><PlaneMark size={17} />joliday</span><button className="icon-button" aria-label="Close story" onClick={() => go('/trip/' + trip.id + '/recap')}><X /></button></div>
     <Header large title={trip.name} subtitle={dates(trip) + (isNYC ? ', 2026' : '')} />
-    <div className="story-photo"><img src={pictures[slide] || pictures[0]} alt={trip.destination} /><button aria-label="Previous slide" onClick={() => setSlide((slide + pictures.length - 1) % pictures.length)}><ArrowLeft size={18} /></button><button aria-label="Next slide" onClick={() => setSlide((slide + 1) % pictures.length)}><ArrowRight size={18} /></button></div>
+    <div className="story-photo"><img src={photoPath(pictures[slide] || pictures[0])} alt={trip.destination} /><button aria-label="Previous slide" onClick={() => setSlide((slide + pictures.length - 1) % pictures.length)}><ArrowLeft size={18} /></button><button aria-label="Next slide" onClick={() => setSlide((slide + 1) % pictures.length)}><ArrowRight size={18} /></button></div>
     <h2>{count}{isNYC ? ', and one very good pizza.' : '.'}</h2>
-    {isNYC && <><div className="story-highlight"><img src={images.pizza} alt="" /><div><small>Best bite</small><strong>L’industrie pepperoni slices</strong><small>Loved by 6 of 7</small></div></div><dl><div><dt>MVP navigator</dt><dd>Jessica</dd></div><div><dt>Most likely to be late</dt><dd>Tessa</dd></div></dl></>}
+    {isNYC && <><div className="story-highlight"><img src={photoPath(images.pizza)} alt="" /><div><small>Best bite</small><strong>L’industrie pepperoni slices</strong><small>Loved by 6 of 7</small></div></div><dl><div><dt>MVP navigator</dt><dd>Jessica</dd></div><div><dt>Most likely to be late</dt><dd>Tessa</dd></div></dl></>}
     <div className="button-row story-actions"><button className="rose" onClick={() => void shareStory()}>Share to Stories</button><button className="btn-outline" onClick={next}>Where next?</button></div>
   </div>
   return <div className="screen"><Header title={trip.name} subtitle={count} back={() => go(isNYC ? '/trip/nyc/plan' : '/you')} action={<button className="icon-button" aria-label="Share recap" onClick={() => void shareStory()}><Share /></button>} />
     <Segmented options={['Board', 'Story']} value="Board" onChange={value => { if (value === 'Story') go('/trip/' + trip.id + '/story') }} />
     {isNYC ? <div className="recap-grid"><div>
-      <figure><img className="tall" src={images.rooftop} alt="Manhattan skyline at sunset" /><figcaption><small>Best view</small><strong>Sunset from the rooftop, night two</strong></figcaption></figure>
+      <figure><img className="tall" src={photoPath(images.rooftop)} alt="Manhattan skyline at sunset" /><figcaption><small>Best view</small><strong>Sunset from the rooftop, night two</strong></figcaption></figure>
       <section className="card compact stack"><p className="muted">Song on repeat</p><h2>“Empire State of Mind”</h2><p className="muted">Jay-Z and Alicia Keys, played 14 times</p></section>
       <section className="card compact stack"><p className="muted">Group awards</p><div className="row-between"><span>MVP navigator</span><strong>Jessica</strong></div><div className="row-between rule"><span>Always late</span><strong>Tessa</strong></div></section>
     </div><div>
-      <figure><img src={images.pizza} alt="Pepperoni pizza with basil" /><figcaption><small>Best bite</small><strong>L’industrie pepperoni slices</strong><small>Loved by 6 of 7</small></figcaption></figure>
+      <figure><img src={photoPath(images.pizza)} alt="Pepperoni pizza with basil" /><figcaption><small>Best bite</small><strong>L’industrie pepperoni slices</strong><small>Loved by 6 of 7</small></figcaption></figure>
       <section className="sage-card compact stack"><p className="muted">Best adventure</p><h2>Biking the Brooklyn Bridge at sunrise</h2><p className="muted">5 of 7 made it out of bed</p></section>
-      <figure><img src={images.coffee} alt="Iced coffee and pastry" /><figcaption><small>Best coffee</small><strong>West Village mornings</strong></figcaption></figure>
-    </div></div> : <div className="recap-grid">{pictures.map((src, index) => <figure key={src}><img src={src} alt={trip.destination} /><figcaption><strong>{index === 0 ? trip.destination : trip.pins.find(pin => pin.photo === src)?.title || 'Trip moments'}</strong></figcaption></figure>)}</div>}
+      <figure><img src={photoPath(images.coffee)} alt="Iced coffee and pastry" /><figcaption><small>Best coffee</small><strong>West Village mornings</strong></figcaption></figure>
+    </div></div> : <div className="recap-grid">{pictures.map((src, index) => <figure key={src}><img src={photoPath(src)} alt={trip.destination} /><figcaption><strong>{index === 0 ? trip.destination : trip.pins.find(pin => pin.photo === src)?.title || 'Trip moments'}</strong></figcaption></figure>)}</div>}
     <div className="button-row"><button className="btn-outline" onClick={() => void shareStory()}><Download size={17} /> Save story image</button><button className="primary" onClick={next}>Where next?</button></div>
   </div>
 }

@@ -1,3 +1,4 @@
+import { photoPath } from './paths'
 import { useMemo, useState, type FormEvent } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { ArrowUpRight, CalendarDays, CalendarPlus, Camera, Check, ChevronRight, Clipboard, Compass, Download, ExternalLink, ImagePlus, Link2, MapPin, Navigation, Plane, Plus, Share, SlidersHorizontal, Wallet } from 'lucide-react'
@@ -188,7 +189,7 @@ export function Inspo({ trip, change, open, notify, go }: PlannerProps) {
         change(current => ({ ...current, pins: [...current.pins, { id: uid(), title: file.name.replace(/\.[^.]+$/, ''), photo, source: 'Photo' }] })); notify('Photo saved.')
       }, error => notify(error.message))
     }} /></label></div>
-    {!trip.pins.length ? <div className="card empty"><Compass /><h3>Your board is empty</h3><p>Try saving a restaurant from Beli or a video from TikTok.</p></div> : <div className="recap-grid pin-grid">{trip.pins.map(pin => <article className="card pin-card" key={pin.id}>{pin.photo && <img src={pin.photo} alt="" loading="lazy" />}<div className="compact stack"><small>{pin.source}</small><strong>{pin.title}</strong>
+    {!trip.pins.length ? <div className="card empty"><Compass /><h3>Your board is empty</h3><p>Try saving a restaurant from Beli or a video from TikTok.</p></div> : <div className="recap-grid pin-grid">{trip.pins.map(pin => <article className="card pin-card" key={pin.id}>{pin.photo && <img src={photoPath(pin.photo)} alt="" loading="lazy" />}<div className="compact stack"><small>{pin.source}</small><strong>{pin.title}</strong>
       <div className="button-row">{pin.url && <External href={safeUrl(pin.url)}><ExternalLink size={15} /> Open</External>}<button className="text-button" onClick={() => { change(current => ({ ...current, items: [...current.items, { id: uid(), title: pin.title, photo: pin.photo, url: pin.url, day: -1, block: 'Morning' }] })); notify('Added to Ideas.'); go('/trip/' + trip.id + '/plan/day/-1') }}>Add to Ideas</button></div>
       {pin.photo && <button className="text-button left" onClick={() => { change(current => ({ ...current, cover: [pin.photo!, ...current.cover.filter(photo => photo !== pin.photo)].slice(0, 3) })); notify('Cover updated.') }}>Use as cover</button>}
       <button className="text-button left" onClick={() => { change(current => ({ ...current, pins: current.pins.filter(entry => entry.id !== pin.id) })); notify('Pin removed.') }}>Remove</button></div></article>)}</div>}

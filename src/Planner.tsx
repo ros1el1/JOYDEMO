@@ -1,3 +1,4 @@
+import { appPath, photoPath } from './paths'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -171,8 +172,8 @@ export function Itinerary({ trip, change, open, notify, go, readOnly, vote, init
       <button className="card shortcut" onClick={() => go('/trip/' + trip.id + '/inspo')}><span className="icon-tile"><Music2 size={19} /></span><span><strong>Inspo board</strong><small>Save your finds</small></span></button>
     </div></>}
     <div className="day-controls"><div className="horizontal day-tabs">
-      {Array.from({ length: trip.length }, (_, index) => <button key={index} className="btn-outline" aria-pressed={day === index} onClick={() => { setDay(index); history.replaceState({}, '', '/trip/' + trip.id + '/plan/day/' + index) }}>{dayName(trip, index)}</button>)}
-      <button className="btn-outline" aria-pressed={day === -1} onClick={() => { setDay(-1); history.replaceState({}, '', '/trip/' + trip.id + '/plan') }}>Ideas{trip.items.some(item => item.day === -1) ? ' · ' + trip.items.filter(item => item.day === -1).length : ''}</button>
+      {Array.from({ length: trip.length }, (_, index) => <button key={index} className="btn-outline" aria-pressed={day === index} onClick={() => { setDay(index); history.replaceState({}, '', appPath('/trip/' + trip.id + '/plan/day/' + index)) }}>{dayName(trip, index)}</button>)}
+      <button className="btn-outline" aria-pressed={day === -1} onClick={() => { setDay(-1); history.replaceState({}, '', appPath('/trip/' + trip.id + '/plan')) }}>Ideas{trip.items.some(item => item.day === -1) ? ' · ' + trip.items.filter(item => item.day === -1).length : ''}</button>
     </div>{!readOnly && <button className="text-button" onClick={() => editActivity(open, trip, change, notify, day)}><Plus size={19} /> Add</button>}</div>
     {conflicts(items) && <p className="notice">Some activities overlap. Check their start times.</p>}
     {!items.length && !poll && <div className="card empty"><List /><h3>{day === -1 ? 'No ideas saved yet' : 'Nothing planned yet'}</h3><p>{day === -1 ? 'Save places here before picking a day.' : 'Start with a place, meal, or activity.'}</p>
@@ -217,7 +218,7 @@ export function ActivityScreen({ trip, item, change, open, notify, readOnly }: O
   const overlap = trip.items.filter(entry => entry.day === item.day && (item.day === -1 || entry.block === item.block))
   const position = overlap.findIndex(entry => entry.id === item.id)
   return <div className="stack activity-details">
-    {item.photo && <img className="activity-photo" src={item.photo} alt={item.title} />}
+    {item.photo && <img className="activity-photo" src={photoPath(item.photo)} alt={item.title} />}
     <div className="card compact stack">
       <div className="chips"><span className="chip static">{item.kind || 'Activity'}</span>{item.booked && <span className="badge badge-confirmed"><Check size={15} /> Booked</span>}</div>
       <p>{[item.day >= 0 ? dayName(trip, item.day) : 'Ideas tray', item.block, timeLabel(item.time), item.duration ? item.duration + ' min' : '', item.price].filter(Boolean).join(' · ')}</p>

@@ -1,3 +1,4 @@
+import { appPath, photoPath } from './paths'
 import { BookmarkPlus, CalendarDays, ChevronRight, MapPin } from 'lucide-react'
 import { type Person, type Trip } from './data'
 import { Avatar, AvatarStack, Badge, Cover, Header, dates, statusOf } from './ui'
@@ -18,7 +19,7 @@ export default function Home({ trips, person, pending, respond, go, create, demo
     </section>}
     {next && <section className="home-section"><h2 className="eyebrow">Up next</h2>
       <article className="card featured">
-        <a className="featured-link" href={'/trip/' + next.id + '/plan'} onClick={e => { e.preventDefault(); go('/trip/' + next.id + '/plan') }}>
+        <a className="featured-link" href={appPath('/trip/' + next.id + '/plan')} onClick={e => { e.preventDefault(); go('/trip/' + next.id + '/plan') }}>
           <Cover photos={next.cover} />
           <div className="featured-title"><h3>{next.name}</h3><Badge status={statusOf(next)} /></div>
         </a>
@@ -30,7 +31,7 @@ export default function Home({ trips, person, pending, respond, go, create, demo
     </section>}
     {planning.length > 0 && <section className="home-section"><h2 className="eyebrow">Planning</h2><div className="stack">{planning.map(trip =>
       <button key={trip.id} className="card planning-card" onClick={() => go('/trip/' + trip.id + (trip.id === 'austin' ? '/votes' : ''))}>
-        <span className="trip-icon">{trip.icon || <img src={trip.cover[0]} alt="" />}</span>
+        <span className="trip-icon">{trip.icon || <img src={photoPath(trip.cover[0])} alt="" />}</span>
         <span className="planning-copy"><span className="display">{trip.name}</span><span>{trip.id === 'austin' ? 'Vote on dates, closes Fri' : trip.dateLabel || (trip.start ? dates(trip) : 'Choose your dates')}</span></span>
         <Badge status="Planning" />
       </button>)}</div>

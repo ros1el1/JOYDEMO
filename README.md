@@ -15,6 +15,10 @@ Vite runs on port 5173 by default. Run `npm run build` for type checks and a pro
 
 By default the app opens in demo mode. Changes stay in the browser. Demo invitation links share a preview, and demo itinerary links share a static snapshot. Private budgets and booking confirmations never enter those links. Demo photos are generated illustrations of the destinations and food shown in the mockups.
 
+## Build for GitHub Pages
+
+For a project site named `JOYDEMO`, run `npm ci` and `npm run build:pages`. Publish the contents of `dist/` at the root of your Pages publishing branch, or put them in the `docs/` folder on `main` and select that folder in **Settings → Pages**. The build uses `/JOYDEMO/` for scripts, images, and app routes. The `404.html` file lets bookmarked trip links open on Pages.
+
 ## Connect Supabase
 
 1. Apply the SQL migration under `supabase/migrations` to a Supabase project. The migration enables row-level security, Realtime, owner-only budgets, individual ballots, trip membership, and limited invite and itinerary previews.

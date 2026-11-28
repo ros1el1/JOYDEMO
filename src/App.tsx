@@ -1,3 +1,4 @@
+import { appPath, currentRoute } from './paths'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Check, Download, Link2, Map, Plus, Share2, X } from 'lucide-react'
 import { austin, blankTrip, images, lisbon, me, nyc, pastTrips, profileDefault, templates, tulum, type Person, type RSVP, type Template, type Trip } from './data'
@@ -55,7 +56,7 @@ function shareDialog(open: OpenSheet, notify: Notify, title: string, url: string
 const titles: Record<string, string> = { inspo: 'Inspo board', budget: 'Budget & costs', packing: 'Packing list', today: 'Today’s plan' }
 
 export default function App() {
-  const [path, setPath] = useState(location.pathname)
+  const [path, setPath] = useState(currentRoute)
   const [trips, saveTrips] = useStored<Trip[]>('joliday-trips-v1', demoTrips)
   const [localProfile, saveLocalProfile] = useStored('joliday-profile-v1', profileDefault)
   const [session, setSession] = useState<Session | null>()
@@ -86,12 +87,12 @@ export default function App() {
   const open: OpenSheet = (title, render) => setSheet({ title, render })
   const close = () => setSheet(undefined)
   const go = (target: string) => {
-    const url = new URL(target, location.origin)
-    if (location.pathname + location.hash !== url.pathname + url.hash) history.pushState({}, '', url.pathname + url.hash)
-    setPath(url.pathname); close(); setCreate(undefined); scroll.current?.scrollTo({ top: 0 })
+    const url = appPath(target)
+    if (location.pathname + location.hash !== url) history.pushState({}, '', url)
+    setPath(currentRoute()); close(); setCreate(undefined); scroll.current?.scrollTo({ top: 0 })
   }
   useEffect(() => {
-    const pop = () => { setPath(location.pathname); setCreate(undefined); close(); scroll.current?.scrollTo({ top: 0 }) }
+    const pop = () => { setPath(currentRoute()); setCreate(undefined); close(); scroll.current?.scrollTo({ top: 0 }) }
     const limited = () => say('Browser storage is full. Remove a large photo and try again.')
     addEventListener('popstate', pop); addEventListener('joliday-storage-error', limited)
     return () => { removeEventListener('popstate', pop); removeEventListener('joliday-storage-error', limited); clearTimeout(timeout.current) }
@@ -149,7 +150,7 @@ export default function App() {
   }
   function startCreate(template?: Template, previous?: Trip) {
     createFrom.current = path
-    history.pushState({}, '', '/create')
+    history.pushState({}, '', appPath('/create'))
     setPath('/create'); setCreate({ template, previous }); close(); scroll.current?.scrollTo({ top: 0 })
   }
   async function shareTrip(trip: Trip, mode: 'join' | 'view') {
@@ -162,13 +163,13 @@ export default function App() {
           code = result.data
           void refreshCloud(cloudUser).catch(cloudError)
         }
-        shareDialog(open, say, mode === 'join' ? 'Invite friends' : 'Share itinerary', location.origin + (mode === 'join' ? '/join/' : '/shared/') + code,
+        shareDialog(open, say, mode === 'join' ? 'Invite friends' : 'Share itinerary', location.origin + appPath((mode === 'join' ? '/join/' : '/shared/') + code),
           mode === 'join' ? 'Friends can preview your trip and RSVP from their browser.' : 'Anyone with this link can see the scheduled places and times.')
       } catch (error) { cloudError(error) }
       return
     }
     const path = mode === 'join' ? '/join/' : '/shared/'
-    const url = location.origin + path + (mode === 'join' ? trip.inviteCode || trip.id : trip.shareCode || trip.id) + '#' + makeSnapshot(trip, mode === 'view')
+    const url = location.origin + appPath(path + (mode === 'join' ? trip.inviteCode || trip.id : trip.shareCode || trip.id)) + '#' + makeSnapshot(trip, mode === 'view')
     shareDialog(open, say, mode === 'join' ? 'Invite friends' : 'Share itinerary', url, mode === 'join'
       ? 'This demo link gives friends a copy of the trip preview. Their response is saved in their browser.'
       : 'This link shares a read-only snapshot of the current itinerary.')

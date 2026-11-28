@@ -1,3 +1,4 @@
+import { appPath, photoPath } from './paths'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { BatteryFull, CalendarDays, Check, ChevronLeft, CircleDashed, Clock3, Compass, House, MapPin, UserRound, Wifi, X } from 'lucide-react'
@@ -78,7 +79,7 @@ export function readPhoto(file?: File) {
   })
 }
 export function Cover({ photos, small = false }: { photos: string[]; small?: boolean }) {
-  return <div className={'cover' + (small ? ' cover-small' : '')} aria-hidden="true">{photos.slice(0, 3).map((src, index) => <img key={index} src={src} alt="" loading={small ? 'lazy' : 'eager'} />)}</div>
+  return <div className={'cover' + (small ? ' cover-small' : '')} aria-hidden="true">{photos.slice(0, 3).map((src, index) => <img key={index} src={photoPath(src)} alt="" loading={small ? 'lazy' : 'eager'} />)}</div>
 }
 export function Badge({ status }: { status: Status }) {
   return <span className={'badge badge-' + status.toLowerCase()}>{status === 'Confirmed' ? <Check size={15} /> : status === 'Happening' ? <Clock3 size={15} /> : status === 'Idea' ? <CircleDashed size={15} /> : null}{status}</span>
@@ -102,7 +103,7 @@ export function Nav({ active, go, add }: { active: string; go: (path: string) =>
   const tabs = [{ label: 'Home', path: '/', icon: House }, { label: 'Plans', path: '/plans', icon: CalendarDays },
     { label: 'Add', path: '', icon: House }, { label: 'Explore', path: '/world', icon: Compass }, { label: 'You', path: '/you', icon: UserRound }]
   return <nav className="bottom-nav" aria-label="Main navigation">{tabs.map(({ label, path, icon: Icon }) =>
-    path ? <a key={label} href={path} onClick={event => { event.preventDefault(); go(path) }} aria-current={active === path ? 'page' : undefined}><Icon /><span>{label}</span></a> :
+    path ? <a key={label} href={appPath(path)} onClick={event => { event.preventDefault(); go(path) }} aria-current={active === path ? 'page' : undefined}><Icon /><span>{label}</span></a> :
       <button key={label} onClick={add} aria-label="Add a trip"><span className="plane-button"><PlaneMark /></span><span>Add</span></button>
   )}</nav>
 }

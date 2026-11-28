@@ -1,26 +1,31 @@
-const cacheName = 'joliday-offline-v1'
+const scope = new URL(self.registration.scope)
+const cachePrefix = 'joliday-offline:' + scope.pathname + ':'
+const cacheName = cachePrefix + 'v1'
+
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(async cache => {
-    const response = await fetch('/')
-    if (!response.ok) return
+    const response = await fetch(scope.href, { cache: 'reload' })
+    if (!response.ok) throw new Error('Could not cache the Joliday home page')
     const html = await response.clone().text()
-    await cache.put('/', response)
-    const assets = Array.from(html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g), match => match[1])
-    await cache.addAll([...assets, '/manifest.webmanifest', '/icon.png'])
+    const assets = Array.from(html.matchAll(/(?:src|href)="([^"]+)"/g), match => new URL(match[1], scope))
+      .filter(url => url.origin === scope.origin && url.pathname.startsWith(scope.pathname + 'assets/'))
+    await cache.addAll([...assets.map(url => url.href), new URL('manifest.webmanifest', scope).href, new URL('icon.png', scope).href])
+    await cache.put(scope.href, response)
   }))
 })
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('joliday-offline-') && key !== cacheName).map(key => caches.delete(key)))))
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith(cachePrefix) && key !== cacheName).map(key => caches.delete(key)))))
 })
 self.addEventListener('fetch', event => {
   const { request } = event
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(async () => (await caches.match('/')) || Response.error()))
+    event.respondWith(fetch(request).catch(async () => (await caches.match(scope.href, { cacheName })) || Response.error()))
     return
   }
-  if (!/^\/(assets|images)\//.test(new URL(request.url).pathname)) return
-  event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
+  if (!/^(assets|images)\//.test(url.pathname.slice(scope.pathname.length))) return
+  event.respondWith(caches.match(request, { cacheName }).then(cached => cached || fetch(request).then(response => {
     if (response.ok) {
       const copy = response.clone()
       void caches.open(cacheName).then(cache => cache.put(request, copy)).catch(() => {})
