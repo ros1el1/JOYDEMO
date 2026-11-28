@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope)
 const cachePrefix = 'joliday-offline:' + scope.pathname + ':'
-const cacheName = cachePrefix + 'v1'
+const cacheName = cachePrefix + 'v2'
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(async cache => {
@@ -21,7 +21,13 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(async () => (await caches.match(scope.href, { cacheName })) || Response.error()))
+    event.respondWith(fetch(request, { cache: 'no-cache' }).then(async response => {
+      if (response.ok && url.pathname === scope.pathname) {
+        const cache = await caches.open(cacheName)
+        await cache.put(scope.href, response.clone()).catch(() => {})
+      }
+      return response
+    }).catch(async () => (await caches.match(scope.href, { cacheName })) || Response.error()))
     return
   }
   if (!/^(assets|images)\//.test(url.pathname.slice(scope.pathname.length))) return
