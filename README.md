@@ -17,7 +17,9 @@ By default the app opens in demo mode. Changes stay in the browser. Demo invitat
 
 ## Build for GitHub Pages
 
-For a project site named `JOYDEMO`, run `npm ci` and `npm run build:pages`. Publish the contents of `dist/` at the root of your Pages publishing branch, or put them in the `docs/` folder on `main` and select that folder in **Settings → Pages**. The build uses `/JOYDEMO/` for scripts, images, and app routes. The `404.html` file lets bookmarked trip links open on Pages.
+In **Settings → Pages**, use **Deploy from a branch** and select `gh-pages` with `/ (root)`. The `main` branch also contains a prebuilt root for that publishing source. Both builds expect the `/JOYDEMO/` site path.
+
+For an updated build, run `npm ci` and `npm run build:pages`. Publish the contents of `dist/` to the `gh-pages` branch. To refresh a site deployed from `main`, run `npm run sync:pages` and commit the generated root files on `main`. Edit `src/app.html` for changes to the Vite HTML template. Vite uses that template for local development and production builds.
 
 ## Connect Supabase
 
