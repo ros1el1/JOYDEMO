@@ -1,0 +1,18 @@
+{
+  "name": "Joliday",
+  "short_name": "Joliday",
+  "description": "Plan trips, share ideas and build an itinerary together.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F2F4EF",
+  "theme_color": "#F2F4EF",
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "scope": "./"
+}
