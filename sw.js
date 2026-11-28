@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope)
 const cachePrefix = 'joliday-offline:' + scope.pathname + ':'
-const cacheName = cachePrefix + 'v2'
+const cacheName = cachePrefix + 'v3'
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(async cache => {
