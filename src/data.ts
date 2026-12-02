@@ -4,7 +4,7 @@ export type Block = 'Morning' | 'Midday' | 'Afternoon' | 'Evening' | 'Late night
 export type Person = { id?: string; initials: string; name: string; rsvp: RSVP; city?: string; role?: string }
 export type Activity = {
   id: string; title: string; day: number; block: Block; time?: string; area?: string; address?: string; price?: string;
-  duration?: number; notes?: string; url?: string; provider?: string; kind?: string; votes?: number; liked?: boolean;
+  duration?: number; reservation?: 'Resy' | 'OpenTable'; notes?: string; url?: string; provider?: string; kind?: string; votes?: number; liked?: boolean;
   booked?: boolean; confirmation?: string; draft?: boolean; pinId?: string; linkKind?: 'booking' | 'map' | 'reference'; photo?: string; backups?: Omit<Activity, 'backups'>[]; comments?: string[];
 }
 export type Poll = {
@@ -12,19 +12,21 @@ export type Poll = {
   kind?: 'dates' | 'activity'; day?: number; time?: string; choice?: number; closed?: boolean; winner?: number; multiple?: boolean; anonymous?: boolean; reveal?: boolean; choices?: number[];
 }
 export type Pin = { id: string; title: string; url?: string; photo?: string; source: string; category?: 'inspo' | 'address' | 'link' | 'itinerary'; address?: string; note?: string }
-export type Arrival = { id?: string; person: Person; route: string; time: string; status: string; minutes: number; mode?: 'Flight' | 'Car' | 'Train'; date?: string; origin?: string; service?: string; arrivalPoint?: string }
+export type Arrival = { id?: string; person: Person; route: string; time: string; status: string; minutes: number; mode?: 'Flight' | 'Car' | 'Train'; date?: string; origin?: string; service?: string; arrivalPoint?: string; departurePoint?: string; companions?: Person[] }
+export type PackingItem = { id?: string; label: string; done: boolean; assigned?: string; personal?: boolean; section?: 'outfits' | 'personal' }
+export type TripPhoto = { id: string; src: string; caption?: string }
 export type Stay = { name: string; address?: string; bookingUrl?: string; room?: string; wifi?: string; checkIn?: string }
 export type PlanningMode = 'collaborate' | 'host'
 export type Trip = {
   id: string; name: string; destination: string; type: string; status: Status; start: string; end: string; length: number;
-  cover: string[]; tags: string[]; people: Person[]; items: Activity[]; polls: Poll[]; pins: Pin[]; packing: { label: string; done: boolean; assigned?: string; personal?: boolean }[];
+  cover: string[]; tags: string[]; people: Person[]; items: Activity[]; polls: Poll[]; pins: Pin[]; packing: PackingItem[];
   expenses: { label: string; amount: number; payer: string; split?: Record<string, number> }[]; note?: string; label?: string; icon?: string; dateLabel?: string;
-  month?: number; dateShort?: string; arrivals?: Arrival[]; stay?: string; flightBudget?: string; currency?: string; archived?: boolean;
+  month?: number; dateShort?: string; arrivals?: Arrival[]; departures?: Arrival[]; playlist?: string; photos?: TripPhoto[]; stay?: string; flightBudget?: string; currency?: string; archived?: boolean;
   stayDetails?: Stay; targetMonth?: string; planningBy?: string; planningMode?: PlanningMode;
   availability?: Record<string, 'free' | 'maybe' | 'busy'>; inviteCode?: string; shareCode?: string;
 }
 export const uid = () => crypto.randomUUID()
-export const profileDefault = { name: 'Joie Li', city: 'New York', since: '2023', styles: ['Early bird', 'Planner', 'Packed days', 'Adventure', 'Food'], dietary: '', accessibility: '', quiet: '', photo: '' }
+export const profileDefault = { name: 'Joie Li', city: 'New York', since: '2023', styles: ['Early bird', 'Planner', 'Packed days', 'Adventure', 'Food'], dietary: '', accessibility: '', quiet: '', photo: '', birthday: '', bio: '' }
 export const me: Person = { initials: 'JL', name: 'You', city: 'New York', rsvp: 'confirmed', role: 'Organizer' }
 const jess: Person = { initials: 'JR', name: 'Jessica R.', rsvp: 'confirmed', city: 'New York' }
 const ana: Person = { initials: 'AK', name: 'Ana K.', rsvp: 'confirmed', city: 'Denver' }
@@ -83,11 +85,11 @@ export const austin: Trip = {
   people: [me, hannah, daniel, ana, jack, priya, tessa], label: 'Austin, Dallas + 1', icon: '🤠', dateLabel: 'Dates TBD', month: 8,
   polls: [{ id: 'austin-dates', question: 'Which weekend works?', kind: 'dates', multiple: true, deadline: 'Closes Friday', options: [{ ...option('Sep 18–20', 'Friday to Sunday', 3), start: '2026-09-18', end: '2026-09-20' }, { ...option('Sep 25–27', 'Friday to Sunday', 2), start: '2026-09-25', end: '2026-09-27' }, { ...option('Oct 2–4', 'Friday to Sunday', 1), start: '2026-10-02', end: '2026-10-04' }] }],
   arrivals: [
-    { person: hannah, route: 'Chicago, United 1532', time: '1:05 PM', status: 'AUS, on time', minutes: 65 },
-    { person: me, route: 'New York, Delta 1287', time: '4:55 PM', status: 'AUS, on time', minutes: 295 },
-    { person: daniel, route: 'London, British Airways', time: '5:05 PM', status: 'AUS, 25 min late', minutes: 305 },
-    { person: ana, route: 'Denver, Southwest 2210', time: '5:10 PM', status: 'AUS, on time', minutes: 310 },
-    { person: jack, route: 'Houston, driving', time: '6:30 PM', status: 'By car', minutes: 390 },
+    { person: hannah, route: 'Chicago, United 1532', time: '1:05 PM', status: 'AUS, on time', minutes: 65, mode: 'Flight', date: '2026-09-18', departurePoint: 'Chicago', arrivalPoint: 'AUS · Austin', service: 'UA1532' },
+    { person: me, route: 'New York, Delta 1287', time: '4:55 PM', status: 'AUS, on time', minutes: 295, mode: 'Flight', date: '2026-09-18', departurePoint: 'New York', arrivalPoint: 'AUS · Austin', service: 'DL1287' },
+    { person: daniel, route: 'London, British Airways', time: '5:05 PM', status: 'AUS, 25 min late', minutes: 305, mode: 'Flight', date: '2026-09-18', departurePoint: 'London', arrivalPoint: 'AUS · Austin' },
+    { person: ana, route: 'Denver, Southwest 2210', time: '5:10 PM', status: 'AUS, on time', minutes: 310, mode: 'Flight', date: '2026-09-18', departurePoint: 'Denver', arrivalPoint: 'AUS · Austin', service: 'WN2210' },
+    { person: jack, route: 'Houston, driving', time: '6:30 PM', status: 'By car', minutes: 390, mode: 'Car', date: '2026-09-18', departurePoint: 'Houston', arrivalPoint: 'Austin' },
   ],
 }
 export const tulum: Trip = { ...tripDefaults, id: 'tulum', name: 'Tulum birthday trip', destination: 'Tulum', type: 'Celebration', status: 'Planning', planningMode: 'host', month: 11, label: 'Tulum', dateLabel: 'Dates TBD', cover: cityCovers.guatemala, people: [{ name: 'Sam', initials: 'SA', rsvp: 'confirmed', role: 'Organizer' }] }

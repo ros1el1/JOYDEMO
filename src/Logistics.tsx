@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO, subMonths } from 'date-fns'
 import { ArrowUpRight, CalendarDays, Hotel, MapPin, Plane } from 'lucide-react'
-import { coverFor, uid, type Arrival, type Poll, type Stay, type Trip } from './data'
+import { coverFor, uid, type Poll, type Stay, type Trip } from './data'
+import { LocationField } from './LocationField'
 import { budgetSummary, money } from './planning'
 import { PollCard, cast, patchPoll, type ChangeTrip, type Notify, type OpenSheet } from './Planner'
-import { fieldFromText, ReadConfirmation, toTime } from './ocr'
-import { addRange, isDatePoll, isOpenPoll, monthLabel, monthWeekends, selectedDates } from './tripDetails'
-import { Cover, External, dates, flights, googleSearch, readPhoto, safeUrl, timeLabel } from './ui'
+import { fieldFromText, ReadConfirmation } from './ocr'
+import { addRange, isDatePoll, isOpenPoll, monthLabel, monthWeekends, selectedDates, setTripDates } from './tripDetails'
+import { Cover, External, dates, flights, googleSearch, readPhoto, safeUrl } from './ui'
 
 const bookingValue = (text: string, label: string) => fieldFromText(text, new RegExp('^(?:' + label + ')(?:\\s*[:–—-]\\s*|\\s*$)', 'i'))
 
@@ -74,6 +75,7 @@ export function StaySummary({ stay, edit }: { stay?: Stay; edit?: () => void }) 
 
 export function TripForm({ trip, save, editStay }: { trip: Trip; editStay?: () => void; save: (fn: (trip: Trip) => Trip) => void }) {
   const [error, setError] = useState('')
+  const [destination, setDestination] = useState(trip.destination)
   const [cover, setCover] = useState(trip.cover)
   const [start, setStart] = useState(trip.start)
   const [end, setEnd] = useState(trip.end)
@@ -85,28 +87,29 @@ export function TripForm({ trip, save, editStay }: { trip: Trip; editStay?: () =
     const name = get('name')
     if (!name) { setError('Enter a trip name.'); return }
     if ((!start && end) || (start && end && (end < start || differenceInCalendarDays(parseISO(end), parseISO(start)) > 59))) { setError('Choose a valid date range of up to 60 days.'); return }
-    const destination = get('destination')
+    const place = destination.trim()
     save(current => {
       const length = start ? (end ? differenceInCalendarDays(parseISO(end), parseISO(start)) + 1 : current.length) : current.length
       const stay = get('stay')
-      return { ...current, name, destination, cover, start, end: end || (start && format(addDays(parseISO(start), length - 1), 'yyyy-MM-dd')),
+      return { ...current, name, destination: place, cover, start, end: end || (start && format(addDays(parseISO(start), length - 1), 'yyyy-MM-dd')),
         length, dateLabel: undefined, dateShort: undefined, month: undefined, note: get('note'),
         stay: stay || undefined, stayDetails: stay ? { ...current.stayDetails, name: stay } : undefined,
         targetMonth: month || undefined, planningBy: month ? format(subMonths(parseISO(month + '-01'), 2), 'yyyy-MM') : undefined,
         planningMode: get('planningMode') === 'host' ? 'host' : 'collaborate',
-        status: current.status === 'Confirmed' && (!start || !destination) ? 'Planning' : current.status,
+        status: current.status === 'Confirmed' && (!start || !place) ? 'Planning' : current.status,
         items: current.items.map(item => item.day >= length ? { ...item, day: -1 } : item) }
     })
   }}>
     <label>Trip name<input required name="name" maxLength={100} defaultValue={trip.name} /></label>
-    <label>Destination<input name="destination" maxLength={100} defaultValue={trip.destination} onBlur={event => {
-      if (event.target.value && event.target.value !== trip.destination && cover === trip.cover) setCover(coverFor(event.target.value))
-    }} /></label>
+    <LocationField label="Destination" mode="destination" value={destination} onChange={value => {
+      setDestination(value)
+      if (cover === trip.cover || cover === coverFor(destination)) setCover(coverFor(value))
+    }} />
     {trip.status === 'Idea' ? <label>Target month (optional)<input type="month" value={month} onChange={event => setMonth(event.target.value)} /></label> :
       <div className="form-grid"><label>Start date<input type="date" value={start} onChange={event => setStart(event.target.value)} /></label><label>End date<input type="date" value={end} min={start || undefined} onChange={event => setEnd(event.target.value)} /></label></div>}
     {trip.status !== 'Idea' && <><label>Stay name<input name="stay" defaultValue={trip.stayDetails?.name || trip.stay} maxLength={120} /></label>
       {editStay && <button type="button" className="text-button left" onClick={editStay}>Open stay booking details</button>}</>}
-    <label>Pinned description<textarea name="note" defaultValue={trip.note} maxLength={600} /></label>
+    <label>Description<textarea name="note" defaultValue={trip.note} maxLength={600} /></label>
     <label>Planning access<select name="planningMode" defaultValue={trip.planningMode || 'collaborate'}><option value="collaborate">Collaborate · Everyone can edit</option><option value="host">Host · Guests can vote and propose ideas</option></select></label>
     <Cover photos={cover} small />
     <div className="button-row"><button className="btn-outline" type="button" onClick={() => setCover([...cover.slice(1), cover[0]])}>Shuffle cover</button>
@@ -177,38 +180,61 @@ export function DatesPanel({ trip, change, open, notify, isOrganizer, city, go, 
   const polls = trip.polls.filter(poll => isOpenPoll(poll) && isDatePoll(poll))
   const selected = selectedDates(trip)
   function create() {
-    open('Set up a date vote', close => <DateRangesForm month={trip.targetMonth} save={options => {
+    open('Open a date poll', close => <DateRangesForm month={trip.targetMonth || trip.start.slice(0, 7)} save={options => {
       const poll: Poll = { id: uid(), kind: 'dates', question: 'Which dates work?', deadline: new Date(Date.now() + 7 * 86400000).toISOString(), options, multiple: true }
-      change(current => ({ ...current, polls: [...current.polls, poll] })); close(); notify('Date vote published.')
-      go('/trip/' + trip.id + '/dates')
+      change(current => ({ ...current, polls: [...current.polls.map(entry => isOpenPoll(entry) && isDatePoll(entry) ? { ...entry, closed: true } : entry), poll] }))
+      close(); notify('Date poll published.')
+    }} />)
+  }
+  function edit() {
+    open('Change trip dates', close => <DateChangeForm trip={trip} save={(start, end) => {
+      change(current => setTripDates(current, start, end))
+      close(); notify('Trip dates saved.')
     }} />)
   }
   return <div className="stack">
-    {trip.start ? <div className="card compact stack"><h3>{dates(trip)}</h3><p>These dates are on your itinerary.</p></div> : <>
-      <p className="muted">{polls.length ? 'Select every date range that works for you.' : monthLabel(trip.targetMonth) || 'There are no dates to vote on yet.'}</p>
-      {polls.map(poll => <PollCard key={poll.id} poll={poll} context="Select all that work" vote={index => vote ? vote(poll, index) : cast(change, poll.id, index)} />)}
-      {isOrganizer && !polls.length && <button className="primary left" onClick={create}><CalendarDays size={17} /> Set up a date vote</button>}
-      {!!polls.length && <button className="btn-outline left" onClick={() => go('/trip/' + trip.id + '/votes')}>{isOrganizer ? 'Manage votes' : 'View all votes'}</button>}
-    </>}
-    {selected.length > 0 && <section className="card compact stack"><h3>Compare your selected dates</h3><FlightSearch trip={trip} city={city} go={go} /></section>}
+    {trip.start ? <div className="card compact stack"><h3>{dates(trip)}</h3><p>These dates are on your itinerary.</p></div>
+      : <p className="muted">{monthLabel(trip.targetMonth) || 'Trip dates are open.'}</p>}
+    {isOrganizer && <div className="button-row"><button className="primary" onClick={edit}>{trip.start ? 'Change dates' : 'Set dates'}</button>
+      <button className="btn-outline" onClick={create}><CalendarDays size={17} /> Open a poll</button></div>}
+    {isOrganizer && !!polls.length && <p className="muted">Opening a new poll closes the current date poll.</p>}
+    {polls.map(poll => <PollCard key={poll.id} poll={poll} context="Select all that work" vote={index => vote ? vote(poll, index) : cast(change, poll.id, index)} />)}
+    {!!polls.length && <button className="btn-outline left" onClick={() => go('/trip/' + trip.id + '/votes')}>{isOrganizer ? 'Manage votes' : 'View all votes'}</button>}
+    {selected.length > 0 && <section className="card compact stack"><h3>Compare your selected dates</h3><FlightSearch trip={trip} city={city} go={go} preferVotes /></section>}
   </div>
 }
 
-export function FlightSearch({ trip, city, go }: { trip: Trip; city: string; go: (path: string) => void }) {
+function DateChangeForm({ trip, save }: { trip: Trip; save: (start: string, end: string) => void }) {
+  const [start, setStart] = useState(trip.start)
+  const [end, setEnd] = useState(trip.end)
+  const [error, setError] = useState('')
+  const shorter = start && end && end >= start && differenceInCalendarDays(parseISO(end), parseISO(start)) + 1 < trip.length
+  return <form className="form-stack" onSubmit={event => {
+    event.preventDefault()
+    if (!addRange([], start, end)) { setError('Choose a date range of up to 60 days.'); return }
+    save(start, end)
+  }}>
+    <div className="form-grid"><label>Start date<input type="date" required value={start} onChange={event => setStart(event.target.value)} /></label>
+    <label>End date<input type="date" required min={start || undefined} value={end} onChange={event => setEnd(event.target.value)} /></label></div>
+    {shorter && <p className="muted">Activities beyond the new end date will move to Ideas.</p>}
+    {error && <p role="alert" className="form-error">{error}</p>}<button className="primary">Save dates</button>
+  </form>
+}
+
+export function FlightSearch({ trip, city, go, preferVotes }: { trip: Trip; city: string; go: (path: string) => void; preferVotes?: boolean }) {
   if (!trip.destination) return <p className="muted">Add a destination to search flights.</p>
-  if (!city) return <button className="btn-outline left" onClick={() => go('/you')}>Add home city in profile</button>
-  const datesToSearch = trip.start ? [] : selectedDates(trip)
+  if (!city) return <button className="btn-outline left" onClick={() => go('/you/settings')}>Add home city in Settings</button>
+  const datesToSearch = preferVotes || !trip.start ? selectedDates(trip) : []
   return <div className="stack">
     {datesToSearch.length ? datesToSearch.map((option, index) => <External key={index} href={flights(city, trip.destination, option.start, option.end)}><Plane size={17} /> Google Flights · {option.label}</External>)
       : <External href={flights(city, trip.destination, trip.start, trip.end)}><Plane size={17} /> Google Flights</External>}
   </div>
 }
 
-export function Travel({ trip, city, go, editEstimate, editArrival }: {
-  trip: Trip; city: string; go: (path: string) => void; editEstimate?: () => void; editArrival: () => void
+export function Travel({ trip, city, go, editEstimate }: {
+  trip: Trip; city: string; go: (path: string) => void; editEstimate?: () => void
 }) {
   const estimate = budgetSummary(trip).flights
-  const self = trip.arrivals?.find(entry => entry.person.name === 'You')
   return <div className="stack">
     <section className="card compact stack">
       <h3>Compare flights</h3>
@@ -218,58 +244,9 @@ export function Travel({ trip, city, go, editEstimate, editArrival }: {
       {editEstimate && <button className="text-button left" onClick={editEstimate}>{trip.flightBudget ? 'Edit flight estimate' : 'Save an estimate from Google Flights'}</button>}
     </section>
     <section className="card compact stack">
-      <h3>Booked travel</h3>
-      {self ? <p>{self.route} · {self.time}{self.date ? ' on ' + format(parseISO(self.date), 'MMM d') : ''}</p> : <p className="muted">Add your flight, train, or car arrival once it’s decided.</p>}
-      <div className="button-row"><button className="primary" onClick={editArrival}>{self ? 'Edit my arrival' : 'Add my arrival'}</button><button className="btn-outline" onClick={() => go('/trip/' + trip.id + '/people')}>See who arrives when</button></div>
+      <h3>Group transport</h3>
+      <p className="muted">Compare arrivals and departures or add transport for yourself and your travel companions.</p>
+      <button className="btn-outline left" onClick={() => go('/trip/' + trip.id + '/people')}>See arrivals and departures</button>
     </section>
   </div>
-}
-
-export function ArrivalForm({ trip, save }: { trip: Trip; save: (arrival: Arrival) => void }) {
-  const initial = trip.arrivals?.find(entry => entry.person.name === 'You')
-  const person = trip.people.find(entry => entry.name === 'You')
-  const [mode, setMode] = useState<NonNullable<Arrival['mode']>>(initial?.mode || 'Flight')
-  const [origin, setOrigin] = useState(initial?.origin || person?.city || '')
-  const [service, setService] = useState(initial?.service || '')
-  const [arrivalPoint, setArrivalPoint] = useState(initial?.arrivalPoint || '')
-  const [date, setDate] = useState(initial?.date || trip.start)
-  const [time, setTime] = useState(toTime(initial?.time || ''))
-  const [error, setError] = useState('')
-  function parse(text: string) {
-    const arrival = fieldFromText(text, /^(?:arrival|arrives?|arriving)(?:\s+time)?\b\s*[:–—-]?\s*/i)
-    const number = /\b([A-Z][A-Z\d])\s*(\d{2,4})\b/.exec(text)
-    const day = /\b\d{4}-\d{2}-\d{2}\b/.exec(arrival)?.[0]
-    const point = /\b[A-Z]{3}\b/.exec(arrival)?.[0]
-    const foundTime = toTime(arrival)
-    if (foundTime) setTime(foundTime)
-    if (number) setService(number[1] + ' ' + number[2])
-    if (day) setDate(day)
-    if (point && !['AM', 'PM'].includes(point)) setArrivalPoint(point)
-    if (!foundTime && !number) setError('Check the screenshot and enter the flight and arrival time below.')
-    else setError('')
-  }
-  return <form className="form-stack" onSubmit={event => {
-    event.preventDefault()
-    if (!person || !time) { setError('Enter your arrival time.'); return }
-    const [hour, minute] = time.split(':').map(Number)
-    save({ id: initial?.id || uid(), person, mode, origin: origin.trim(), service: service.trim(), arrivalPoint: arrivalPoint.trim(),
-      date, route: [origin.trim(), service.trim() || (mode === 'Car' ? 'Driving' : mode)].filter(Boolean).join(', '),
-      time: timeLabel(time), minutes: hour * 60 + minute - 720, status: arrivalPoint.trim() || mode })
-  }}>
-    <label>Travel by<select aria-label="Travel by" value={mode} onChange={event => setMode(event.target.value as NonNullable<Arrival['mode']>)}><option>Flight</option><option>Car</option><option>Train</option></select></label>
-    {mode === 'Flight' && <ReadConfirmation onRead={parse} />}
-    <label>Departure city<input value={origin} maxLength={100} onChange={event => setOrigin(event.target.value)} /></label>
-    {mode !== 'Car' && <label>{mode === 'Flight' ? 'Flight number' : 'Train service'}<input value={service} maxLength={80} onChange={event => setService(event.target.value)} /></label>}
-    <label>{mode === 'Flight' ? 'Arrival airport' : 'Arrival location'}<input value={arrivalPoint} maxLength={120} onChange={event => setArrivalPoint(event.target.value)} /></label>
-    <div className="form-grid"><label>Arrival date<input type="date" value={date} onChange={event => setDate(event.target.value)} /></label><label>Local arrival time<input type="time" value={time} required onChange={event => setTime(event.target.value)} /></label></div>
-    {error && <p className="form-error" role="alert">{error}</p>}
-    <button className="primary">Save arrival</button>
-  </form>
-}
-
-export function editOwnArrival(open: OpenSheet, trip: Trip, change: ChangeTrip, notify: Notify) {
-  open('Your arrival', close => <ArrivalForm trip={trip} save={arrival => {
-    change(current => ({ ...current, arrivals: [...(current.arrivals || []).filter(entry => arrival.person.id ? entry.person.id !== arrival.person.id : entry.person.name !== 'You'), arrival] }))
-    close(); notify('Arrival saved.')
-  }} />)
 }

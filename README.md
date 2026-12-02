@@ -32,6 +32,8 @@ When these settings are present, accounts use their own trip list. Invitees can 
 
 ## Integrations
 
-Google Maps directions, Google Flights searches, Google Calendar event links, and `.ics` downloads work without credentials. Reservations, tours, stays, and Beli open in the provider’s own site. Booking details are entered in Joliday and remembered with the activity. The template budgets are estimates and the flights link opens a search for the user's departure city.
+Google Maps directions, Google Flights searches, Google Calendar event links, and `.ics` downloads work without credentials. Reservations, tours, stays, and Beli open in the provider’s own site. Food ideas link to reservation searches on Resy and OpenTable. Transport reminders open a message draft to send from the user’s device. The template budgets are estimates and the flights link opens a search for the user's departure city.
 
-The supplied setup does not include provider accounts, live flight or weather data, AI recommendations, automated reminder delivery, or affiliate credentials. Manual plan B swaps and saved alternatives work in demo mode. Live auth, Places, and deployed Realtime need a configured Supabase project to test end to end.
+With a FlightAware AeroAPI account, deploy the `flight-status` Edge Function, set `FLIGHTAWARE_API_KEY` as a Supabase secret, and rebuild with `VITE_ENABLE_FLIGHT_STATUS=true`. Connected trips refresh flight status and local times for nearby travel dates when a flight number is saved. Demo mode provides a flight-status search link.
+
+Location suggestions use a bundled, compact index derived from [city-timezones](https://github.com/kevinroberts/city-timezones) under the MIT License and [airport-data-js](https://airportdata.dev/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The index keeps city, region, country, and population fields, and filters airports to those with scheduled service.

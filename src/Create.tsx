@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO, subMonths } from 'date-fns'
-import { ArrowRight, Bookmark, CalendarDays, ChevronLeft, ImagePlus, MapPin, Sparkles, X } from 'lucide-react'
+import { ArrowRight, Bookmark, CalendarDays, ChevronLeft, ImagePlus, Sparkles, X } from 'lucide-react'
 import { blankTrip, coverFor, tripTypes, uid, vibes, type Person, type PlanningMode, type Template, type Trip } from './data'
 import { Cover, readPhoto } from './ui'
 import { Emoji, emojiOptions } from './Emoji'
 import { remixItems } from './tripDetails'
-
-const destinations = ['Guatemala', 'Antigua Guatemala', 'Lake Atitlán', 'Austin', 'Lisbon, Portugal', 'New York', 'Tulum', 'San Francisco', 'Singapore', 'Paris']
+import { LocationField } from './LocationField'
 
 export function CreateTrip({ template, previous, initialMode, person, close, save }: {
   template?: Template; previous?: Trip; initialMode?: 'idea' | 'planning'; person: Person; close: () => void; save: (trip: Trip, budget: string) => Promise<void>
@@ -77,11 +76,11 @@ export function CreateTrip({ template, previous, initialMode, person, close, sav
   return <div className="screen create-screen">
     <div className="row-between wizard-top"><button className="icon-button" aria-label={step ? 'Previous step' : 'Back to trip options'} onClick={() => { setError(''); if (step) setStep(step - 1); else if (initialMode) close(); else setMode(undefined) }}>{step || !initialMode ? <ChevronLeft /> : <X />}</button><span>Step {step + 1} of {steps.length}</span><button className="text-button" disabled={!name.trim() || filing} onClick={() => void saveTrip()}>{idea ? 'Save idea' : 'Save trip'}</button></div>
     <div className="wizard-progress" aria-hidden="true">{steps.map((option, index) => <span key={option} className={index <= step ? 'complete' : ''} />)}</div>
-    <h1>{idea ? 'Save an idea' : template ? 'Use this template' : 'Plan a trip'}</h1>
+    <h1>{idea ? 'Save an idea' : 'Plan a trip'}</h1>
     <form className="form-stack" onSubmit={advance} key={step}>
       {step === 0 && <>
         <label>Trip name<input value={name} onChange={event => setName(event.target.value)} required maxLength={100} placeholder="e.g. Euro Summer" /></label>
-        <label><span><MapPin size={16} className="inline-icon" /> Destination</span><input aria-label="Destination" list="trip-destinations" value={destination} onChange={event => setDestination(event.target.value)} placeholder="City or region" maxLength={100} /><datalist id="trip-destinations">{destinations.map(value => <option key={value} value={value} />)}</datalist></label>
+        <LocationField label="Destination" mode="destination" value={destination} onChange={setDestination} placeholder="City or region" />
         <fieldset><legend>What kind of trip?</legend><div className="chips">{tripTypes.map(value => <button type="button" className="chip" aria-pressed={type === value} key={value} onClick={() => setType(value)}>{value}</button>)}</div></fieldset>
         {idea && <label>When are you thinking? (optional)<input type="month" value={targetMonth} onChange={event => setTargetMonth(event.target.value)} /></label>}
       </>}

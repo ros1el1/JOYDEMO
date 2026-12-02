@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Poll, Trip } from './data'
+import type { Arrival, Person, Poll, Trip } from './data'
 import type { Profile } from './Discovery'
 
 const endpoint = import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -12,11 +12,15 @@ type MemberRow = { user_id: string; role: string; rsvp: Trip['people'][number]['
 type Row = { id: string; version: number; data: Trip; invite_code: string; share_code: string | null; trip_members: MemberRow[] }
 type Ballot = { id: string; mine: number[]; totals: Record<string, number> }
 
+function transportReferences(entries?: Arrival[]) {
+  const reference = (person: Person): Person => person.id ? { id: person.id, name: 'Traveler', initials: '?', rsvp: 'confirmed' } : person
+  return entries?.map(entry => ({ ...entry, person: reference(entry.person), companions: entry.companions?.map(reference) }))
+}
 export function sharedPayload(trip: Trip) {
   const { people: _people, inviteCode: _invite, shareCode: _share, availability: _availability, ...fields } = trip
   return {
     ...fields,
-    arrivals: trip.arrivals?.map(entry => entry.person.id ? { ...entry, person: { id: entry.person.id, name: 'Traveler', initials: '?', rsvp: 'confirmed' } } : entry),
+    arrivals: transportReferences(trip.arrivals), departures: transportReferences(trip.departures),
     polls: trip.polls.map(({ choice: _choice, choices: _choices, ...poll }) => ({ ...poll, options: poll.options.map(option => ({ ...option, votes: 0 })) })),
     packing: trip.packing.filter(item => !item.personal),
   }
@@ -48,14 +52,17 @@ export async function hydrate(row: Row, userId: string): Promise<CloudTrip> {
     const counts = availabilityCounts[row.day] ??= { free: 0, maybe: 0, busy: 0 }
     counts[state] += 1
   }
+  const people: Person[] = row.trip_members.map(member => ({ id: member.user_id, name: member.user_id === userId ? 'You' : member.display_name,
+    initials: makeInitials(member.display_name), rsvp: member.rsvp, city: member.departure_city,
+    role: member.role === 'organizer' ? 'Organizer' : member.role === 'co_organizer' ? 'Co-organizer' : 'Member' }))
+  const byId = new Map(people.map(person => [person.id, person]))
+  const restorePerson = (person: Person) => person.id ? byId.get(person.id) || person : person
+  const transport = (entries?: Arrival[]) => entries?.map(entry => ({
+    ...entry, person: restorePerson(entry.person), companions: entry.companions?.map(restorePerson),
+  }))
   return {
-    trip: { ...row.data, polls, inviteCode: row.invite_code, shareCode: row.share_code || undefined, availability: marks,
-      arrivals: row.data.arrivals?.map(entry => {
-        const member = row.trip_members.find(person => !!entry.person.id && person.user_id === entry.person.id)
-        return member ? { ...entry, person: { ...entry.person, initials: makeInitials(member.display_name), name: member.user_id === userId ? 'You' : member.display_name } } : entry
-      }),
-      people: row.trip_members.map(member => ({ id: member.user_id, name: member.user_id === userId ? 'You' : member.display_name, initials: makeInitials(member.display_name), rsvp: member.rsvp,
-        city: member.departure_city, role: member.role === 'organizer' ? 'Organizer' : member.role === 'co_organizer' ? 'Co-organizer' : 'Member' })) },
+    trip: { ...row.data, polls, inviteCode: row.invite_code, shareCode: row.share_code || undefined, availability: marks, people,
+      arrivals: transport(row.data.arrivals), departures: transport(row.data.departures) },
     meta: { version: row.version, userId, role: ownMember?.role || 'member', budget: budget.data?.max_total?.toString() || '', band: band.data, availabilityCounts, memberAvailability },
   }
 }

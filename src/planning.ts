@@ -1,4 +1,4 @@
-import { dayBlocks, templates, uid, type Activity, type Block, type Trip } from './data'
+import { dayBlocks, templates, uid, type Activity, type Block, type PackingItem, type Trip } from './data'
 
 const normalize = (value: string) => value.trim().toLowerCase().normalize('NFKD').replace(/\p{Diacritic}/gu, '').replace(/[^a-z\d]+/g, ' ').trim()
 
@@ -114,6 +114,10 @@ export function itineraryFromIdeas(trip: Trip, privateMaximum?: string, groupMax
   return { trip: current, added, heldForBudget }
 }
 
+export function packingSection(item: PackingItem): NonNullable<PackingItem['section']> {
+  return item.section ?? (/\b(outfits?|swimsuit|rain layer|warm layers)\b/i.test(item.label) ? 'outfits' : 'personal')
+}
+
 export function packingSuggestions(trip: Trip, history: Trip[]) {
   const context = normalize([trip.destination, trip.type, ...trip.tags, ...trip.items.map(item => item.kind || '')].join(' '))
   const tags = new Set(trip.tags.map(normalize))
@@ -133,11 +137,19 @@ export function packingSuggestions(trip: Trip, history: Trip[]) {
     ...(trip.destination && /guatemala|portugal|mexico|thailand|singapore|france|paris|lisbon/.test(context) ? ['Passport', 'Travel adapter'] : []),
     ...(trip.length >= 5 ? ['Laundry bag'] : []),
   ]
+  const hiking = /outdoor|adventure|hiking|trail/.test(context)
+  const outfitCount = Math.min(3, Math.max(1, Math.ceil(trip.length / 2)))
+  const outfits = [
+    outfitCount + '× comfortable ' + (outfitCount === 1 ? 'outfit' : 'outfits'),
+    '1× nice dinner outfit',
+    '1× nice daytime outfit',
+    ...(hiking ? [Math.min(2, outfitCount) + '× hiking ' + (outfitCount === 1 ? 'outfit' : 'outfits')] : []),
+  ]
   const used = new Set(trip.packing.map(item => normalize(item.label)))
-  return [...basics, ...typical, ...reusable.slice(0, 6)].flatMap(label => {
+  return [...outfits, ...basics, ...typical, ...reusable.slice(0, 6)].flatMap((label): PackingItem[] => {
     const key = normalize(label)
     if (used.has(key)) return []
     used.add(key)
-    return [{ label, done: false, personal: true }]
+    return [{ label, done: false, personal: true, section: packingSection({ label, done: false }) }]
   })
 }

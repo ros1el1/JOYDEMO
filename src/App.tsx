@@ -3,13 +3,15 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Download, Link2, Map, Plus, Share2, X } from 'lucide-react'
 import { austin, blankTrip, images, lisbon, me, nyc, pastTrips, profileDefault, templates, tulum, type Person, type RSVP, type Template, type Trip } from './data'
 import { ActivityScreen, Itinerary, mapSheet, SingleInput, type OpenSheet, type Notify, type PlannerProps } from './Planner'
-import { Arrivals, Budget, Overview, Packing, People, PreviewTrip, Today, Votes, type TripProps } from './TripViews'
-import { Explore, Plans, ProfileForm, ProfileScreen, Recap, Rewind, TemplateScreen } from './Discovery'
+import { Budget, Overview, Packing, People, PreviewTrip, Today, Votes, openRsvp, type TripProps } from './TripViews'
+import { Explore, exploreCover, Plans, ProfileForm, ProfileScreen, Recap, Rewind, Settings, TemplateScreen } from './Discovery'
 import { Header, Nav, Sheet, dates, statusOf } from './ui'
 import Home from './Home'
 import { CreateTrip } from './Create'
 import { IdeasBoard } from './Ideas'
-import { DatesPanel, editOwnArrival, StayForm, StaySummary, Travel } from './Logistics'
+import { PhotoBoard, Playlist } from './TripExtras'
+import { FormLocationField } from './LocationField'
+import { DatesPanel, StayForm, StaySummary, Travel } from './Logistics'
 import { isRemixable, monthLabel, remixItems } from './tripDetails'
 import { InviteInstall, useInstalled } from './InviteInstall'
 import { packingSuggestions, starterItinerary } from './planning'
@@ -58,13 +60,16 @@ function shareDialog(open: OpenSheet, notify: Notify, title: string, url: string
     {!!navigator.share && <button className="btn-outline" onClick={() => void navigator.share({ title, url }).catch(() => {})}><Share2 size={17} /> Share</button>}</div>
   </div>)
 }
-const titles: Record<string, string> = { ideas: 'Ideas', inspo: 'Ideas', dates: 'Dates', stay: 'Stay', travel: 'Travel', budget: 'Trip budget', packing: 'Packing list', today: 'Today’s plan' }
+const titles: Record<string, string> = { ideas: 'Ideas', inspo: 'Ideas', dates: 'Dates', stay: 'Stay', travel: 'Travel', budget: 'Trip budget', packing: 'Packing list', playlist: 'Playlist', photos: 'Photo board', today: 'Today’s plan' }
 
 function normalizeDemoTrip(trip: Trip): Trip {
   if (trip.id === 'lisbon' && trip.name === 'Lisbon post-grad reunion' && trip.status === 'Idea') return { ...trip, name: lisbon.name, targetMonth: lisbon.targetMonth, planningBy: lisbon.planningBy }
   if (trip.id === 'nyc') return { ...trip, tags: trip.tags.join(',') === 'Food,Shopping,Culture' ? nyc.tags : trip.tags,
     polls: trip.polls.map(poll => poll.id === 'nyc-lunch' && poll.day === undefined ? { ...poll, kind: 'activity' as const, day: 1, time: '12:30' } : poll) }
-  if (trip.id === 'austin') return { ...trip, polls: trip.polls.map(poll => poll.id === 'austin-dates' && !poll.multiple ? { ...poll, kind: 'dates' as const, multiple: true, choices: poll.choice === undefined ? [] : [poll.choice] } : poll) }
+  if (trip.id === 'austin') return { ...trip, arrivals: trip.arrivals?.map(entry => {
+    const original = austin.arrivals?.find(seed => seed.person.name === entry.person.name && seed.route === entry.route && seed.time === entry.time)
+    return original && !entry.id ? { ...original, ...entry } : entry
+  }), polls: trip.polls.map(poll => poll.id === 'austin-dates' && !poll.multiple ? { ...poll, kind: 'dates' as const, multiple: true, choices: poll.choice === undefined ? [] : [poll.choice] } : poll) }
   const seed = pastTrips.find(entry => entry.id === trip.id)
   if (seed && !trip.items.length) return { ...trip, length: seed.length, items: seed.items, cover: seed.cover, people: seed.people }
   if (trip.id === 'tulum') return { ...trip, status: trip.status === 'Idea' ? 'Planning' as const : trip.status, planningMode: trip.planningMode || tulum.planningMode }
@@ -78,6 +83,7 @@ export default function App() {
   const [localProfile, saveLocalProfile] = useStored('joliday-profile-v1', profileDefault)
   const [session, setSession] = useState<Session | null>()
   const [cloudTrips, setCloudTrips] = useState<CloudTrip[]>([])
+  const [declined, setDeclined] = useState<{ id: string; name: string }[]>([])
   const [cloudProfile, setCloudProfile] = useState<typeof profileDefault>()
   const [cloudState, setCloudState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [attemptedRsvp, setAttemptedRsvp] = useState<string | undefined>(() => sessionStorage.getItem('joliday-pending-rsvp') || undefined)
@@ -122,8 +128,8 @@ export default function App() {
   }, [])
   async function refreshCloud(userId: string) {
     const generation = ++syncGeneration.current
-    const next = await loadTrips(userId)
-    if (generation === syncGeneration.current) { setCloudTrips(next); setCloudState('ready') }
+    const [next, declinedTrips] = await Promise.all([loadTrips(userId), cloud!.rpc('list_declined_trip_rsvps')])
+    if (generation === syncGeneration.current) { setCloudTrips(next); setDeclined(declinedTrips.data || []); setCloudState('ready') }
   }
   function cloudError(error: unknown) {
     const message = error && typeof error === 'object' && 'message' in error ? String(error.message) : 'Couldn’t save those changes. Try again.'
@@ -131,7 +137,7 @@ export default function App() {
   }
   useEffect(() => {
     const client = cloud
-    if (!client || !cloudUser) { setCloudTrips([]); setCloudProfile(undefined); return }
+    if (!client || !cloudUser) { setCloudTrips([]); setDeclined([]); setCloudProfile(undefined); return }
     let alive = true
     let debounce: ReturnType<typeof setTimeout> | undefined
     setCloudState('loading')
@@ -210,13 +216,28 @@ export default function App() {
     saveTrips(current => current.some(trip => trip.id === id) ? current.map(trip => trip.id === id ? change(normalizeDemoTrip(trip)) : trip) : id === 'tulum'
       ? [...current, change({ ...tulum, people: [...tulum.people, { ...person, rsvp: response, role: undefined }] })] : current)
   }
+  function setRsvpForTrip(id: string, rsvp: RSVP) {
+    if (cloud && cloudUser) {
+      queue.current = queue.current.then(async () => {
+        const result = await cloud!.rpc('set_trip_rsvp', { tid: id, reply: rsvp })
+        if (result.error) throw result.error
+        await refreshCloud(cloudUser)
+        if (rsvp === 'out') go('/')
+        say('Response saved.')
+      }).catch(cloudError)
+      return
+    }
+    if (id === 'tulum') saveResponse(rsvp)
+    updateTrip(id, trip => ({ ...trip, people: trip.people.map(member => member.name === 'You' ? { ...member, rsvp } : member) }))
+    say('Response saved.')
+  }
   const sourceTrips = demo ? trips.map(normalizeDemoTrip) : cloudTrips.map(({ trip }) => ({ ...trip, packing: [...trip.packing, ...personalPacking[cloudUser + ':' + trip.id] || []] }))
   const visible = sourceTrips.filter(trip => !trip.archived).map(trip => ({ ...trip, people: trip.people.map(member => member.name === 'You' ? { ...member, initials: person.initials, city: member.city || person.city } : member) }))
   const all = demo && response !== 'out' && !visible.some(trip => trip.id === 'tulum') ? [...visible, { ...tulum, people: [...tulum.people, { ...person, rsvp: response, role: undefined }] }] : visible
   const [base, id, section, , dayIndex] = path.split('/').filter(Boolean)
   const routeTrip = all.find(trip => trip.id === id)
   const recap = base === 'trip' && (section === 'recap' || section === 'story')
-  const story = recap && section === 'story'
+  const story = recap && section === 'story' && !!routeTrip?.photos?.length
   const active = base === 'plans' || base === 'calendar' ? '/plans' : base === 'world' ? '/world' : base === 'you' ? '/you' : '/'
   const selectedTemplate = templates.find(template => template.id === id)
 
@@ -265,14 +286,14 @@ export default function App() {
   } else if (base === 'create') {
     page = <CreateTrip template={create?.template} previous={create?.previous} initialMode={create?.initialMode} person={person} close={() => go(createFrom.current)} save={saveTrip} />
   } else if (!base || base === 'saved-ideas') {
-    page = <Home trips={demo && response === 'invited' ? visible : all} person={person} photo={profile.photo} ideasOnly={base === 'saved-ideas'} demo={demo} pending={demo && response === 'invited'} respond={rsvp => { saveResponse(rsvp); say(rsvp === 'in' ? 'You’re in!' : rsvp === 'maybe' ? 'Marked as maybe.' : 'Response saved.') }} go={go} create={() => startCreate()} />
+    page = <Home trips={demo && response === 'invited' ? visible : all} person={person} photo={profile.photo} ideasOnly={base === 'saved-ideas'} demo={demo} declined={demo ? visible.filter(trip => trip.people.some(member => member.name === 'You' && member.rsvp === 'out')).concat(response === 'out' && !visible.some(trip => trip.id === 'tulum') ? [tulum] : []) : declined} revise={tripId => openRsvp(open, 'Can’t make it', value => setRsvpForTrip(tripId, value))} pending={demo && response === 'invited'} respond={rsvp => { saveResponse(rsvp); say(rsvp === 'in' ? 'You’re in!' : rsvp === 'maybe' ? 'Marked as maybe.' : 'Response saved.') }} go={go} create={() => startCreate()} />
   } else if (base === 'plans' || base === 'calendar') {
-    page = <Plans trips={all} go={go} open={open} demo={demo} />
+    page = <Plans trips={all.filter(trip => !trip.people.some(member => member.name === 'You' && member.rsvp === 'out'))} go={go} open={open} demo={demo} />
   } else if (base === 'world' && !id) {
     page = <Explore go={go} profile={profile} trips={visible} />
   } else if (base === 'world' && selectedTemplate) {
     const available = remixItems(selectedTemplate.items)
-    page = <TemplateScreen template={selectedTemplate} go={go} use={() => startCreate(selectedTemplate, undefined, 'planning')}
+    page = <TemplateScreen template={{ ...selectedTemplate, cover: exploreCover(selectedTemplate, visible) }} go={go} use={() => startCreate(selectedTemplate, undefined, 'planning')}
       saveIdea={() => startCreate(selectedTemplate, undefined, 'idea')} suggest={() => open('Add activities to a trip', finish => <form className="form-stack" onSubmit={event => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
@@ -292,12 +313,16 @@ export default function App() {
   } else if (base === 'rewind') {
     page = <Rewind trips={visible} go={go} notify={say} />
   } else if (base === 'you') {
-    page = <ProfileScreen profile={profile} person={person} trips={visible} save={saveProfile} go={go} open={open} notify={say} demo={demo} account={
-      <section className="card compact stack"><h3>Settings</h3><div className="button-row"><button className="btn-outline" onClick={joinFromLink}>Join a trip</button><button className="btn-outline" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? 'Dark mode' : 'Light mode'}</button>
+    page = id !== 'settings' ? <ProfileScreen profile={profile} person={person} trips={visible} go={go} demo={demo} /> : <Settings profile={profile} save={saveProfile} go={go} open={open} account={
+      <section className="card compact stack"><h3>Account</h3><div className="button-row"><button className="btn-outline" onClick={joinFromLink}>Join a trip</button><button className="btn-outline" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? 'Dark mode' : 'Light mode'}</button>
       <button className="btn-outline" onClick={() => {
         const url = URL.createObjectURL(new Blob([JSON.stringify({ profile, trips: sourceTrips, privateBudgets: demo ? budgets : Object.fromEntries(cloudTrips.map(({ trip, meta }) => [trip.id, meta.budget])) }, null, 2)], { type: 'application/json' }))
         Object.assign(document.createElement('a'), { href: url, download: 'joliday-data.json' }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
-      }}><Download size={17} /> Export my data</button></div>{demo ? <p className="muted">Demo changes are saved in this browser.</p> : <div className="button-row"><button className="btn-outline" onClick={() => { void cloud?.auth.signOut().then(() => go('/')) }}>Sign out</button><button className="text-button" onClick={() => open('Delete your account?', finish => <div className="stack"><p>This permanently removes your account and trips you organize.</p><button className="primary" onClick={() => {
+      }}><Download size={17} /> Export my data</button></div>{demo ? <div className="stack"><p className="muted">Demo changes are saved in this browser.</p>
+        <button className="text-button left" onClick={() => open('Delete demo data?', () => <div className="stack"><p>This permanently clears the trips, photos, and preferences you saved in this browser.</p><button className="primary" onClick={() => {
+          for (const key of Object.keys(localStorage).filter(key => key.startsWith('joliday-'))) localStorage.removeItem(key)
+          location.assign(appPath('/'))
+        }}>Delete demo data</button></div>)}>Delete demo data</button></div> : <div className="button-row"><button className="btn-outline" onClick={() => { void cloud?.auth.signOut().then(() => go('/')) }}>Sign out</button><button className="text-button" onClick={() => open('Delete your account?', finish => <div className="stack"><p>This permanently removes your account and trips you organize.</p><button className="primary" onClick={() => {
         void cloud?.rpc('delete_my_account').then(result => { if (result.error) { cloudError(result.error); return }; void cloud?.auth.signOut({ scope: 'local' }); finish(); go('/'); say('Account deleted.') })
       }}>Permanently delete account</button></div>)}>Delete account</button></div>}</section>
     } />
@@ -309,7 +334,7 @@ export default function App() {
     page = <div className="screen">{preview ? <><Header title={preview.name} subtitle={base === 'join' ? 'You’re invited' : 'Shared itinerary'} back={() => go('/')} /><PreviewTrip trip={preview} />
       {base === 'join' && !installed ? <InviteInstall /> : base === 'join' && cloud && cloudUser && !cloudProfile ? <ProfileForm profile={{ ...profile, name: profile.name === 'Traveler' ? '' : profile.name }} save={saveProfile} /> : base === 'join' && cloud && !cloudUser && attemptedRsvp?.startsWith(id + ':') ? <AuthForm title="Sign in to respond" /> : base === 'join' ? <>
         <p className="muted">{remotePreview?.organizer || (preview.people.find(member => member.role === 'Organizer')?.name === 'You' ? 'A friend' : preview.people.find(member => member.role === 'Organizer')?.name || 'A friend')} invited you · {remotePreview?.count ?? preview.people.filter(member => member.rsvp !== 'out').length} travelers</p>
-        <div className="button-row">{([['in', 'I’m in'], ['maybe', 'Maybe'], ['out', 'Can’t make it']] as const).map(([rsvp, label]) => <button key={rsvp} className={rsvp === 'in' ? 'primary' : 'btn-outline'} onClick={() => {
+        <div className="button-row">{([['in', 'Going'], ['maybe', 'Tentative'], ['out', 'Can’t make it']] as const).map(([rsvp, label]) => <button key={rsvp} className={rsvp === 'in' ? 'primary' : 'btn-outline'} onClick={() => {
           if (cloud && !cloudUser) { const pending = id + ':' + rsvp; sessionStorage.setItem('joliday-pending-rsvp', pending); setAttemptedRsvp(pending); return }
           open('Your response', finish => <form className="form-stack" onSubmit={event => {
           event.preventDefault(); const form = new FormData(event.currentTarget); const name = String(form.get('name')).trim(); const city = String(form.get('city')).trim()
@@ -329,7 +354,7 @@ export default function App() {
             saveTrips(current => current.some(trip => trip.id === joined.id) ? current : [...current, joined])
           }
           finish(); go(rsvp === 'out' ? '/' : '/trip/' + preview.id); say('Response saved in this browser.')
-        }}><label>Your name<input name="name" required maxLength={80} defaultValue={cloudUser && profile.name !== 'Traveler' ? profile.name : ''} /></label><label>Departure city<input name="city" maxLength={100} defaultValue={cloudUser ? profile.city : ''} /></label>{!cloudUser && <label className="checkbox"><input type="checkbox" required /> I’m 18 or older</label>}<button className="primary">Save response</button></form>)
+        }}><label>Your name<input name="name" required maxLength={80} defaultValue={cloudUser && profile.name !== 'Traveler' ? profile.name : ''} /></label><FormLocationField label="Departure city" mode="city" name="city" initial={cloudUser ? profile.city : ''} />{!cloudUser && <label className="checkbox"><input type="checkbox" required /> I’m 18 or older</label>}<button className="primary">Save response</button></form>)
         }}>{label}</button>)}</div>
       </> : <><div className="button-row"><button className="btn-outline" onClick={() => mapSheet(open, preview)}><Map size={18} /> Itinerary map</button><button className="primary" onClick={() => remix(preview)}>Remix itinerary</button></div>{Array.from({ length: preview.length }, (_, day) => <section className="card compact stack" key={day}><h3>Day {day + 1}</h3>
         {preview.items.filter(item => item.day === day).map(item => <div key={item.id}><strong>{item.title}</strong><small>{item.address || item.area}</small></div>)}
@@ -343,10 +368,10 @@ export default function App() {
     const isInitiator = role === 'Organizer' || role === 'organizer'
     const isOrganizer = isInitiator || role === 'Co-organizer' || role === 'co_organizer'
     const canEdit = trip.planningMode !== 'host' || isOrganizer
-    const planner: PlannerProps = { trip, canEdit, change: change => updateTrip(trip.id, change), open, notify: say, go,
+    const planner: PlannerProps = { trip, canEdit, shortcutOwner: cloudUser, change: change => updateTrip(trip.id, change), open, notify: say, go,
       budget: demo ? budgets[trip.id] || '' : meta?.budget || '', budgetBand: meta?.band,
       vote: cloudUser ? (poll, index) => { void castCloudVote(trip.id, poll, index).then(() => refreshCloud(cloudUser)).catch(cloudError) } : undefined }
-    const props: TripProps = { ...planner, isOrganizer, isInitiator,
+    const props: TripProps = { ...planner, isOrganizer, isInitiator, setRsvp: value => setRsvpForTrip(trip.id, value),
       setHost: (member, enabled) => {
         if (!isInitiator) return
         if (cloud && cloudUser && member.id) {
@@ -365,8 +390,8 @@ export default function App() {
       }, profileCity: profile.city, share: mode => shareTrip(trip, mode) }
     const route = '/trip/' + trip.id
     if (recap) {
-      page = statusOf(trip) === 'Completed'
-        ? <Recap key={trip.id + section} trip={trip} story={story} go={go} notify={say} next={() => startCreate(undefined, trip)}
+      page = statusOf(trip) === 'Completed' || trip.photos?.length
+        ? <Recap key={trip.id + section} trip={trip} story={story && !!trip.photos?.length} go={go} notify={say} next={() => startCreate(undefined, trip)}
           share={() => void shareTrip(trip, 'view')} remix={() => remix(trip)} />
         : <div className="screen"><Header title="Trip recap" back={() => go(route)} /><p>Your recap will be ready after the trip.</p></div>
     } else if (base === 'activity') {
@@ -378,10 +403,10 @@ export default function App() {
           updateTrip(trip.id, current => ({ ...current, items: current.items.filter(entry => entry.id !== item.id) })); back(); say('Activity removed.', () => updateTrip(trip.id, current => ({ ...current, items: [...current.items.slice(0, index), item, ...current.items.slice(index)] })))
         }}>Remove activity</button>}</>}
       </div>
-    } else if (section === 'arrivals') page = <Arrivals {...planner} />
-    else if (section && titles[section]) {
+    } else if (section && titles[section]) {
       page = <div className="screen"><Header title={titles[section]} subtitle={trip.name} back={() => go(route + (['dates', 'stay', 'travel'].includes(section) ? '' : '/plan'))} />
         {(section === 'ideas' || section === 'inspo') && <IdeasBoard key={trip.id} {...planner} preferredDay={dayIndex != null && /^\d+$/.test(dayIndex) && Number(dayIndex) < trip.length ? Number(dayIndex) : undefined} />}{section === 'packing' && <Packing {...planner} history={sourceTrips} />}
+        {section === 'playlist' && <Playlist {...planner} />}{section === 'photos' && <PhotoBoard {...planner} />}
         {section === 'budget' && <Budget {...props} />}{section === 'today' && <Today {...planner} />}
         {section === 'dates' && <DatesPanel {...props} city={profile.city} />}
         {section === 'stay' && <StaySummary stay={trip.stayDetails || (trip.stay ? { name: trip.stay } : undefined)} edit={isOrganizer ? () => open('Stay details', close =>
@@ -390,7 +415,6 @@ export default function App() {
             close(); say('Stay saved.')
           }} />) : undefined} />}
         {section === 'travel' && <Travel trip={trip} city={profile.city} go={go}
-          editArrival={() => editOwnArrival(open, trip, planner.change, say)}
           editEstimate={isOrganizer ? () => open('Flight estimate', close =>
             <SingleInput label="Estimated roundtrip price per person" initial={trip.flightBudget} submitLabel="Save estimate" submit={flightBudget => {
               updateTrip(trip.id, current => ({ ...current, flightBudget })); close(); say('Flight estimate saved.')
@@ -398,14 +422,14 @@ export default function App() {
       </div>
     } else {
       const tabs = [['Overview', ''], ['Itinerary', '/plan'], ['Votes', '/votes'], ['People', '/people']]
-      const current = section || ''
+      const current = section === 'arrivals' || section === 'departures' ? 'people' : section || ''
       const attending = trip.people.filter(member => ['in', 'confirmed'].includes(member.rsvp)).length
       page = <div className="screen trip-screen">
-        <Header title={trip.name} subtitle={statusOf(trip) === 'Idea' ? monthLabel(trip.targetMonth) || 'Saved for later' : dates(trip) + ', ' + (trip.id === 'nyc' ? 7 : attending) + ' going'} back={() => go('/')}
+        <Header title={trip.name} subtitle={statusOf(trip) === 'Idea' ? monthLabel(trip.targetMonth) || 'Saved for later' : dates(trip) + ', ' + (attending) + ' going'} back={() => go('/')}
           action={<button className="icon-button" aria-label="Open itinerary map" onClick={() => mapSheet(open, trip)}><Map /></button>} />
         <div className="trip-tabs" aria-label="Trip navigation">{tabs.map(([label, suffix]) => <button key={label} aria-current={suffix.slice(1) === current ? 'page' : undefined} onClick={() => go(route + suffix)}>{label}</button>)}</div>
         {current === 'plan' ? <Itinerary key={trip.id + (dayIndex ?? '')} {...planner} initialDay={dayIndex != null && Number.isInteger(Number(dayIndex)) && Number(dayIndex) >= -1 && Number(dayIndex) < trip.length ? Number(dayIndex) : undefined} />
-          : current === 'votes' ? <Votes {...props} /> : current === 'people' ? <People {...props} /> : <Overview {...props} />}
+          : current === 'votes' ? <Votes {...props} /> : current === 'people' ? <People key={trip.id + section} {...props} /> : <Overview {...props} />}
       </div>
     }
   } else {

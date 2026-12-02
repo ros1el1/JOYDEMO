@@ -1,18 +1,21 @@
 import { appPath, photoPath } from './paths'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowDown, ArrowUp, ArrowUpRight, Backpack, Bookmark, CalendarPlus, Check, Clock3, GripVertical, Lightbulb, List, Map, MapPin, Plus, Search, Sparkles, ThumbsUp, Wallet } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpRight, Bookmark, CalendarPlus, Check, Clock3, GripVertical, Lightbulb, List, Map, MapPin, Plus, Search, Sparkles, ThumbsUp } from 'lucide-react'
 import { cloud, placesEnabled } from './cloud'
 import { dayBlocks, uid, type Activity, type Block, type Poll, type Trip } from './data'
-import { budgetSummary, highestEstimate, money, starterItinerary } from './planning'
+import { guessNeighborhood } from './LocationField'
+import { TripShortcuts } from './TripShortcuts'
+import { activityDuration, reservationLink } from './reservations'
+import { budgetSummary, highestEstimate, starterItinerary } from './planning'
 import { dayISO, dayName, External, calendarUrl, googleRoute, googleSearch, safeUrl, timeLabel } from './ui'
 
 export type ChangeTrip = (change: (trip: Trip) => Trip) => void
 export type OpenSheet = (title: string, render: (close: () => void) => ReactNode) => void
 export type Notify = (message: string, undo?: () => void) => void
-export type PlannerProps = { trip: Trip; change: ChangeTrip; open: OpenSheet; notify: Notify; go: (path: string) => void; readOnly?: boolean; canEdit?: boolean; budget?: string; budgetBand?: number | null; vote?: (poll: Poll, index: number) => void }
+export type PlannerProps = { trip: Trip; change: ChangeTrip; open: OpenSheet; notify: Notify; go: (path: string) => void; readOnly?: boolean; canEdit?: boolean; budget?: string; budgetBand?: number | null; shortcutOwner?: string; vote?: (poll: Poll, index: number) => void }
 
 export function PollCard({ poll, vote, suggest, pick, context }: { poll: Poll; context?: string; vote?: (index: number) => void; suggest?: () => void; pick?: (index: number) => void }) {
   const closed = poll.closed || (Number.isFinite(Date.parse(poll.deadline)) && Date.parse(poll.deadline) <= Date.now())
@@ -53,15 +56,23 @@ export function SingleInput({ label, submitLabel, submit, initial = '' }: { labe
 export function ActivityForm({ trip, initial, day, block, save, ideasOnly, defaultKind }: { trip: Trip; initial?: Activity; day: number; block: Block; save: (item: Activity) => void; ideasOnly?: boolean; defaultKind?: string }) {
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<{ name: string; address: string }[]>([])
+  const [results, setResults] = useState<{ name: string; address: string; neighborhood?: string }[]>([])
   const [searching, setSearching] = useState(false)
   const [title, setTitle] = useState(initial?.title || '')
   const [address, setAddress] = useState(initial?.address || '')
+  const [area, setArea] = useState(initial?.area || guessNeighborhood(initial?.address || ''))
+  const [areaEdited, setAreaEdited] = useState(false)
+  const addressVersion = useRef(0)
+  const food = initial?.kind === 'Food' || defaultKind === 'Food'
+  const categories = ['Outdoors', 'Sightseeing', 'Culture', 'Tour', 'Shopping', 'Adventure', 'Entertainment', 'Wellness', 'Sports', 'Nightlife', 'Museum', 'Other']
+  function fillArea(value: string, suggestion?: string) {
+    if (!areaEdited) setArea(suggestion || guessNeighborhood(value))
+  }
   async function searchPlaces() {
     if (!cloud || !placesEnabled || !query.trim()) return
     setSearching(true); setError('')
     try {
-      const result = await cloud.functions.invoke<{ places: { name: string; address: string }[] }>('places', { body: { query: query.trim() + ' ' + trip.destination } })
+      const result = await cloud.functions.invoke<{ places: { name: string; address: string; neighborhood?: string }[] }>('places', { body: { query: query.trim() + ' ' + trip.destination } })
       if (result.error || !result.data) throw new Error()
       const places = result.data
       setResults(places.places || [])
@@ -74,27 +85,37 @@ export function ActivityForm({ trip, initial, day, block, save, ideasOnly, defau
     const form = new FormData(event.currentTarget)
     const get = (name: string) => String(form.get(name) || '').trim()
     if (!title.trim()) { setError('Enter a name for this activity.'); return }
-    const url = safeUrl(get('url'))
-    if (get('url') && !url) { setError('Enter a booking link starting with https://.'); return }
+    const hours = Number(get('duration'))
+    const reservation = get('reservation')
     save({ ...initial, draft: false, id: initial?.id || uid(), title: title.trim(), day: ideasOnly ? -1 : Number(get('day')), block: get('block') as Block,
-      kind: get('kind'), address: address.trim(), area: get('area'), time: get('time'), duration: Number(get('duration')) || undefined,
-      price: get('price'), provider: get('provider'), url, notes: get('notes') })
+      kind: food ? 'Food' : get('kind'), address: address.trim(), area: area.trim(), time: get('time'), duration: hours > 0 ? Math.max(1, Math.round(hours * 60)) : undefined,
+      reservation: reservation === 'Resy' || reservation === 'OpenTable' ? reservation : undefined, notes: get('notes') })
   }
   return <form className="form-stack" onSubmit={submit}>
     <div className="input-button"><input aria-label="Search for a place" placeholder="Find a place" value={query} onChange={event => setQuery(event.target.value)} />
     {placesEnabled ? <button type="button" className="btn-outline" onClick={() => void searchPlaces()} disabled={searching}><Search size={18} />{searching ? 'Searching' : 'Search'}</button> : <External href={googleSearch([query, trip.destination].filter(Boolean).join(' '))}><Search size={17} /> Maps</External>}</div>
-    {results.map(result => <button key={result.address} type="button" className="btn-outline" onClick={() => { setTitle(result.name); setAddress(result.address); setResults([]) }}>{result.name} · {result.address}</button>)}
-    <div className="button-row"><External href={googleSearch(['restaurants near', trip.destination || 'me'].join(' '))}>Nearby food on Google Maps</External><External href="https://beliapp.com/">Find food on Beli</External></div>
+    {results.map(result => <button key={result.address} type="button" className="btn-outline" onClick={() => { addressVersion.current++; setTitle(result.name); setAddress(result.address); fillArea(result.address, result.neighborhood); setResults([]) }}>{result.name} · {result.address}</button>)}
+    {food && <div className="button-row"><External href={googleSearch('restaurants near ' + (trip.destination || 'me'))}>Nearby food on Google Maps</External><External href="https://beliapp.com/">Find food on Beli</External></div>}
     <label>Name<input value={title} onChange={event => setTitle(event.target.value)} required maxLength={110} placeholder="Dinner, a walking tour, hotel check-in…" /></label>
     <div className="form-grid">{!ideasOnly && <label>Day<select name="day" aria-label="Day" defaultValue={initial?.day ?? day}><option value="-1">Ideas</option>{Array.from({ length: trip.length }, (_, index) => <option key={index} value={index}>{dayName(trip, index)}</option>)}</select></label>}
     <label>Time of day<select name="block" defaultValue={initial?.block ?? block}>{dayBlocks.map(value => <option key={value}>{value}</option>)}</select></label></div>
-    <div className="form-grid"><label>Time<input type="time" name="time" defaultValue={initial?.time} /></label><label>Duration (minutes)<input type="number" min="1" max="1440" name="duration" defaultValue={initial?.duration} /></label></div>
-    <label>Category<select name="kind" defaultValue={initial?.kind || defaultKind || 'Activity'}>{[...new Set(['Activity', 'Food', 'Tour', 'Stay', 'Travel', 'Outdoors', 'Shopping', 'Culture', initial?.kind || 'Activity'])].map(cat => <option key={cat}>{cat}</option>)}</select></label>
-    <label>Address<input value={address} onChange={event => setAddress(event.target.value)} maxLength={200} /></label>
-    <div className="form-grid"><label>Neighborhood<input name="area" defaultValue={initial?.area} maxLength={80} /></label><label>Estimated cost per person<input name="price" defaultValue={initial?.price} maxLength={35} placeholder="e.g. Free or 25–40" /></label></div>
-    <div className="form-grid"><label>Booking provider<input name="provider" defaultValue={initial?.provider} maxLength={65} placeholder="e.g. Airbnb" /></label><label>{initial?.linkKind === 'map' ? 'Maps link' : initial?.linkKind === 'reference' ? 'Reference link' : 'Booking link'}<input type="url" name="url" defaultValue={initial?.url} placeholder="https://…" /></label></div>
+    <div className="form-grid"><label>Time<input type="time" name="time" defaultValue={initial?.time} /></label><label>Duration (hours)<input type="number" min="0.01" max="24" step="any" name="duration" defaultValue={initial?.duration ? Number((initial.duration / 60).toFixed(3)) : undefined} placeholder="e.g. 1.5" /></label></div>
+    {!food && <label>Category<select name="kind" aria-label="Category" defaultValue={initial?.kind || 'Sightseeing'}>{[...new Set([...categories, initial?.kind || 'Sightseeing'])].map(cat => <option key={cat}>{cat}</option>)}</select></label>}
+    <label>Address<input value={address} onChange={event => { addressVersion.current++; setAddress(event.target.value); fillArea(event.target.value) }} onBlur={() => {
+      if (!cloud || !placesEnabled || areaEdited || area || address.trim().length < 7) return
+      const query = address.trim()
+      const version = addressVersion.current
+      void cloud.functions.invoke<{ places: { address: string; neighborhood?: string }[] }>('places', { body: { query: query + ' ' + trip.destination } }).then(({ data }) => {
+        const match = data?.places.find(place => place.address.toLowerCase().startsWith(query.toLowerCase().split(',')[0]))
+        if (match?.neighborhood && version === addressVersion.current) setArea(current => current || match.neighborhood!)
+      }).catch(() => {})
+    }} maxLength={200} /></label>
+    <label>Neighborhood<input name="area" value={area} onChange={event => { addressVersion.current++; setAreaEdited(true); setArea(event.target.value) }} maxLength={80} /></label>
+    {food && <div className="stack"><label>Book a reservation<select name="reservation" aria-label="Book a reservation" defaultValue={initial?.reservation || ''}><option value="">No reservation service</option><option>Resy</option><option>OpenTable</option></select></label>
+      <div className="button-row"><External href={reservationLink('Resy', title, address || trip.destination, initial?.url)}>Find on Resy</External><External href={reservationLink('OpenTable', title, address || trip.destination, initial?.url)}>Find on OpenTable</External></div>
+    </div>}
     <label>Things to know<textarea name="notes" defaultValue={initial?.notes} maxLength={1200} placeholder="What to wear, what to bring, hours, booking details…" /></label>
-    {error && <p className="form-error" role="alert">{error}</p>}<button className="primary" type="submit">{initial ? 'Save changes' : 'Add activity'}</button>
+    {error && <p className="form-error" role="alert">{error}</p>}<button className="primary" type="submit">{initial ? 'Save changes' : food ? 'Add food idea' : 'Add activity'}</button>
   </form>
 }
 export function editActivity(open: OpenSheet, trip: Trip, change: ChangeTrip, notify: Notify, day = -1, block: Block = 'Morning', item?: Activity, budget?: string, budgetBand?: number | null, options?: { ideasOnly?: boolean; defaultKind?: string }) {
@@ -150,7 +171,7 @@ export function swapActivity(item: Activity, replacement: Activity, change: Chan
   notify('Plan updated.', () => change(trip => ({ ...trip, items: trip.items.map(entry => entry.id === item.id ? item : entry) })))
 }
 export function planB(open: OpenSheet, item: Activity, change: ChangeTrip, notify: Notify, destination: string) {
-  open('Find a plan B', close => <PlanBForm item={item} destination={destination} swap={replacement => { swapActivity(item, replacement, change, notify); close() }} />)
+  open('Find an alternative', close => <PlanBForm item={item} destination={destination} swap={replacement => { swapActivity(item, replacement, change, notify); close() }} />)
 }
 function PlanBForm({ item, destination, swap }: { item: Activity; destination: string; swap: (replacement: Activity) => void }) {
   const reasons = ['Closed', 'Sold out', 'Rain', 'Too far', 'Not feeling it', 'Running late']
@@ -163,18 +184,17 @@ function PlanBForm({ item, destination, swap }: { item: Activity; destination: s
     <SingleInput label="Or enter a replacement" submitLabel="Swap it" submit={title => swap({ id: uid(), title, day: item.day, block: item.block, kind: item.kind })} />
   </div>
 }
-export function Itinerary({ trip, change, open, notify, go, readOnly, canEdit = true, budget, budgetBand, vote, initialDay }: PlannerProps & { initialDay?: number }) {
+export function Itinerary({ trip, change, open, notify, go, readOnly, canEdit = true, budget, budgetBand, shortcutOwner, vote, initialDay }: PlannerProps & { initialDay?: number }) {
   const [day, setDay] = useState(initialDay ?? (trip.id === 'nyc' ? 1 : 0))
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const items = trip.items.filter(item => item.day === day)
   const hasItinerary = trip.items.some(item => item.day >= 0)
-  const remaining = budgetSummary(trip, budget, budgetBand).remaining
   const board = '/trip/' + trip.id + '/ideas'
   const editable = !readOnly && canEdit
   const openAdd = () => open(day < 0 ? 'Add to this trip' : 'Add to ' + dayName(trip, day), () => <div className="stack">
     <button className="primary" onClick={() => editActivity(open, trip, change, notify, editable ? day : -1, 'Morning', undefined, budget, budgetBand, { ideasOnly: !editable })}><Plus size={17} /> {editable ? 'Add activity' : 'Propose an activity'}</button>
     <button className="btn-outline" onClick={() => go(board + (day < 0 ? '' : '/day/' + day))}><Lightbulb size={17} /> View ideas</button>
-    <div className="button-row"><External href={googleSearch('restaurants near ' + (trip.destination || 'me'))}>Nearby food on Google Maps</External><External href="https://beliapp.com/">Find food on Beli</External></div>
+    <button className="btn-outline" onClick={() => editActivity(open, trip, change, notify, editable ? day : -1, 'Midday', undefined, budget, budgetBand, { ideasOnly: !editable, defaultKind: 'Food' })}>Add food</button>
   </div>)
   const generate = () => {
     const draft = starterItinerary(trip, budget)
@@ -188,14 +208,9 @@ export function Itinerary({ trip, change, open, notify, go, readOnly, canEdit = 
     ...item, votes: Math.max(0, (item.votes || 0) + (item.liked ? -1 : 1)), liked: !item.liked,
   } : item) }))
   return <div className="itinerary">
-    {!readOnly && <><p className="eyebrow shortcuts-label">Shortcuts picked for this trip</p><div className="horizontal shortcuts">
-      <button className="card shortcut" onClick={() => go('/trip/' + trip.id + '/budget')}><span className="icon-tile mint"><Wallet size={19} /></span><span><strong>Budget</strong><small>{remaining !== undefined ? money(Math.abs(remaining), trip.currency) + (remaining < 0 ? ' over budget' : ' left to plan') : 'Estimated trip costs'}</small></span></button>
-      <button className="card shortcut" onClick={() => go('/trip/' + trip.id + '/packing')}><span className="icon-tile tan"><Backpack size={19} /></span><span><strong>Packing list</strong><small>Personal & shared</small></span></button>
-      <button className="card shortcut" onClick={() => go(board)}><span className="icon-tile"><Lightbulb size={19} /></span><span><strong>Ideas</strong><small>Collect and plan</small></span></button>
-    </div></>}
+    {!readOnly && <TripShortcuts trip={trip} open={open} go={go} budget={budget} budgetBand={budgetBand} owner={shortcutOwner} />}
     <div className="day-controls"><div className="horizontal day-tabs">
       {Array.from({ length: trip.length }, (_, index) => <button key={index} className="btn-outline" aria-pressed={day === index} onClick={() => { setDay(index); history.replaceState({}, '', appPath('/trip/' + trip.id + '/plan/day/' + index)) }}>{dayName(trip, index)}</button>)}
-      {!readOnly && <button className="btn-outline" onClick={() => go(board)}>Ideas · {trip.items.filter(item => item.day < 0).length}</button>}
     </div></div>
     {conflicts(items) && <p className="notice">Some activities overlap. Check their start times.</p>}
     {!items.length && !poll && <div className="card empty"><List /><h3>{day === -1 ? 'No ideas saved yet' : 'Nothing planned yet'}</h3><p>{day === -1 ? 'Save places here before picking a day.' : 'Start with a place, meal, or activity.'}</p>
@@ -247,18 +262,18 @@ export function ActivityScreen({ trip, item, change, open, notify, readOnly, can
     {item.photo && <img className="activity-photo" src={photoPath(item.photo)} alt={item.title} />}
     <div className="card compact stack">
       <div className="chips"><span className="chip static">{item.kind || 'Activity'}</span>{item.booked && <span className="badge badge-confirmed"><Check size={15} /> Booked</span>}</div>
-      <p>{[item.day >= 0 ? dayName(trip, item.day) : 'Ideas tray', item.block, timeLabel(item.time), item.duration ? item.duration + ' min' : '', item.price].filter(Boolean).join(' · ')}</p>
+      <p>{[item.day >= 0 ? dayName(trip, item.day) : 'Ideas tray', item.block, timeLabel(item.time), activityDuration(item), item.price].filter(Boolean).join(' · ')}</p>
       {item.address && <External href={googleSearch(item.address)}><MapPin size={18} /> {item.address}</External>}
       {item.notes && <div><h3>Things to know</h3><p>{item.notes}</p></div>}
       {item.confirmation && !readOnly && <p className="muted">{item.confirmation}</p>}
     </div>
-    <div className="button-row"><External className="primary" href={safeUrl(item.url)}><ArrowUpRight size={17} /> {item.linkKind === 'map' ? 'Open in Google Maps' : item.linkKind === 'reference' ? 'Open source link' : (item.kind === 'Food' ? 'Reserve' : 'Book') + (item.provider ? ' on ' + item.provider : '')}</External>
+    <div className="button-row">{item.reservation && <External className="primary" href={reservationLink(item.reservation, item.title, item.address || trip.destination, item.url)}>Book on {item.reservation}</External>}<External className="primary" href={item.reservation ? undefined : safeUrl(item.url)}><ArrowUpRight size={17} /> {item.linkKind === 'map' ? 'Open in Google Maps' : item.linkKind === 'reference' ? 'Open source link' : (item.kind === 'Food' ? 'Reserve' : 'Book') + (item.provider ? ' on ' + item.provider : '')}</External>
       <External href={calendarUrl(trip, item)}><CalendarPlus size={18} /> Google Calendar</External>
       {item.kind === 'Food' && <External href="https://beliapp.com/">Open Beli</External>}
     </div>
     {!readOnly && <>
       <div className="button-row"><button className="btn-outline" onClick={() => editActivity(open, trip, change, notify, item.day, item.block, item, budget, budgetBand, { ideasOnly: !canEdit })}>{item.day === -1 ? canEdit ? 'Add to day' : 'Edit idea' : 'Edit activity'}</button>
-      {canEdit && <button className="btn-outline" onClick={() => planB(open, item, change, notify, trip.destination)}>Find a plan B</button>}
+      {canEdit && <button className="btn-outline" onClick={() => planB(open, item, change, notify, trip.destination)}>Find an alternative</button>}
       <button className="btn-outline" onClick={() => {
         if (item.booked) { update(entry => ({ ...entry, booked: false, confirmation: undefined })); notify('Booking status updated.'); return }
         open('Mark as booked', close => <form className="form-stack" onSubmit={event => {

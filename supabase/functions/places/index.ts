@@ -23,13 +23,15 @@ Deno.serve(async request => {
   try {
     const response = await fetch('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST', signal: AbortSignal.timeout(8000),
-      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress' },
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.addressComponents' },
       body: JSON.stringify({ textQuery: query.trim(), pageSize: 6 }),
     })
     if (!response.ok) throw new Error('Provider error')
     const data = await response.json()
-    return respond({ places: (data.places || []).map((place: { id: string; displayName?: { text: string }; formattedAddress?: string }) => ({
+    return respond({ places: (data.places || []).map((place: { id: string; displayName?: { text: string }; formattedAddress?: string; addressComponents?: { longText?: string; types?: string[] }[] }) => ({
       id: place.id, name: place.displayName?.text || '', address: place.formattedAddress || '',
+      neighborhood: place.addressComponents?.find(component => component.types?.includes('neighborhood'))?.longText
+        || place.addressComponents?.find(component => component.types?.includes('sublocality_level_1'))?.longText || '',
     })) })
   } catch { return respond({ error: 'Couldn’t load places. Try again or add a place yourself.' }, 502) }
 })

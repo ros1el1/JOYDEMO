@@ -7,5 +7,5 @@ if (!entry.includes('/JOYDEMO/assets/')) {
   throw new Error('Run npm run build:pages before syncing the Pages build.')
 }
 
-const files = ['.nojekyll', 'index.html', '404.html', 'assets', 'images', 'icon.png', 'manifest.webmanifest', 'sw.js']
+const files = ['.nojekyll', 'index.html', '404.html', 'assets', 'images', 'icon.png', 'manifest.webmanifest', 'sw.js', 'location-data-notices.txt']
 await Promise.all(files.map(file => cp(new URL(file, build), new URL(file, project), { recursive: true })))

@@ -53,16 +53,14 @@ function LinkForm({ canEdit, kind, save }: { canEdit: boolean; kind?: string; sa
     const data = new FormData(event.currentTarget)
     const title = String(data.get('title') || '').trim() || details.title
     const address = String(data.get('address') || '').trim() || details.address
-    const price = String(data.get('price') || '').trim()
     const pin: Pin = { id: uid(), title, url, address, source: details.provider, category: 'link' }
-    save(pin, { id: uid(), title, url, address, price, day: -1, pinId: pin.id, block: details.block, provider: details.provider, kind: kind || details.kind, linkKind: details.linkKind }, String(data.get('placement')))
+    save(pin, { id: uid(), title, url, address, day: -1, pinId: pin.id, block: details.block, provider: details.provider, kind: kind || details.kind, linkKind: details.linkKind }, String(data.get('placement')))
   }}>
     <p className="muted">Joliday uses details in the URL to fill out an activity. Add a name or address if the link doesn’t include one.</p>
     <label>Paste a link<input type="url" value={input} required onChange={event => { setInput(event.target.value); setError('') }} placeholder="https://…" /></label>
     {details && <div className="sage-card compact"><strong>{details.title}</strong><small>{[details.provider, details.address, details.kind === 'Activity' ? '' : details.kind].filter(Boolean).join(' · ')}</small></div>}
     <label>Name (optional)<input name="title" maxLength={110} placeholder={details?.title || 'Name the place or activity'} /></label>
     <label>Address (optional)<input name="address" maxLength={200} placeholder={details?.address || 'Street address or meeting point'} /></label>
-    <label>Estimated cost per person (optional)<input name="price" maxLength={35} placeholder="e.g. Free or 25–40" /></label>
     <label>Where should it go?<select name="placement" defaultValue={canEdit ? "plan" : "idea"}>{canEdit && <option value="plan">Find a spot in my itinerary</option>}<option value="idea">Save as an idea</option><option value="link">Save link only</option></select></label>
     {error && <p role="alert" className="form-error">{error}</p>}
     <button className="primary">Import link</button>

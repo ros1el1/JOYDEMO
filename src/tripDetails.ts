@@ -49,3 +49,12 @@ export function selectedDates(trip: Trip) {
     return indices.map(index => poll.options[index]).filter(option => option?.start && option?.end)
   })
 }
+
+export function setTripDates(trip: Trip, start: string, end: string): Trip {
+  const length = differenceInCalendarDays(parseISO(end), parseISO(start)) + 1
+  return { ...trip, start, end, length, dateLabel: undefined, dateShort: undefined,
+    status: trip.status === 'Idea' || trip.status === 'Planning' ? trip.destination.trim() ? 'Confirmed' : 'Planning' : trip.status,
+    items: trip.items.map(item => item.day >= length ? { ...item, day: -1 } : item) }
+}
+
+export const isTemplatePoll = (poll: Poll) => /^use this itinerary\??$/i.test(poll.question.trim())
