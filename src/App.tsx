@@ -5,7 +5,7 @@ import { austin, blankTrip, images, lisbon, me, nyc, pastTrips, profileDefault, 
 import { ActivityScreen, Itinerary, mapSheet, SingleInput, type OpenSheet, type Notify, type PlannerProps } from './Planner'
 import { Budget, Overview, Packing, People, PreviewTrip, Today, Votes, openRsvp, type TripProps } from './TripViews'
 import { Explore, exploreCover, Plans, ProfileForm, ProfileScreen, Recap, Rewind, Settings, TemplateScreen } from './Discovery'
-import { Header, Nav, Sheet, dates, statusOf } from './ui'
+import { Header, Nav, PlanningAccess, Sheet, dates, statusOf } from './ui'
 import Home from './Home'
 import { CreateTrip } from './Create'
 import { IdeasBoard } from './Ideas'
@@ -428,6 +428,8 @@ export default function App() {
         <Header title={trip.name} subtitle={statusOf(trip) === 'Idea' ? monthLabel(trip.targetMonth) || 'Saved for later' : dates(trip) + ', ' + (attending) + ' going'} back={() => go('/')}
           action={<button className="icon-button" aria-label="Open itinerary map" onClick={() => mapSheet(open, trip)}><Map /></button>} />
         <div className="trip-tabs" aria-label="Trip navigation">{tabs.map(([label, suffix]) => <button key={label} aria-current={suffix.slice(1) === current ? 'page' : undefined} onClick={() => go(route + suffix)}>{label}</button>)}</div>
+        <PlanningAccess mode={trip.planningMode} onChange={isOrganizer ? mode => updateTrip(trip.id, current =>
+          current.planningMode === mode ? current : { ...current, planningMode: mode }) : undefined} />
         {current === 'plan' ? <Itinerary key={trip.id + (dayIndex ?? '')} {...planner} initialDay={dayIndex != null && Number.isInteger(Number(dayIndex)) && Number(dayIndex) >= -1 && Number(dayIndex) < trip.length ? Number(dayIndex) : undefined} />
           : current === 'votes' ? <Votes {...props} /> : current === 'people' ? <People key={trip.id + section} {...props} /> : <Overview {...props} />}
       </div>

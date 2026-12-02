@@ -219,6 +219,9 @@ svg {flex-shrink:0;stroke-width:1.85}
 .segmented {width:max-content;display:flex;align-items:center;padding:3px;background:var(--sage-soft);border-radius:12px;gap:2px;color:var(--muted)}
 .segmented button {min-height:35px;padding:4px 13px;border-radius:10px;font-size:15px;font-weight:750}
 .segmented button[aria-pressed="true"] {background:var(--surface);color:var(--ink)}
+.planning-access {display:grid;gap:5px;padding:8px 11px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.planning-access .segmented button {padding-inline:10px;min-height:32px}
+.planning-access small {font-size:13px}
 .plans-screen {gap:11px}
 .plan-period>div {display:flex;align-items:center;margin-left:-8px}
 .plan-period .icon-button {width:35px;color:var(--muted)}
@@ -461,3 +464,6 @@ input[type="file"] {font-size:13px}
 
 .packing-row .checkbox {min-width:0;overflow-wrap:anywhere}
 .packing-row .button-row {flex-wrap:nowrap}
+
+.shuffle-preview {list-style:none;margin:0;padding:0}
+.shuffle-preview li {padding:8px 11px}

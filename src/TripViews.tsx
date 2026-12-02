@@ -132,7 +132,6 @@ export function People({ trip, change, open, notify, share, isInitiator, setHost
       <button className="btn-outline" onClick={() => document.getElementById('trip-arrivals')?.scrollIntoView({ block: 'start' })}>See arrivals</button>
       <button className="btn-outline" onClick={() => document.getElementById('trip-departures')?.scrollIntoView({ block: 'start' })}>See departures</button>
     </div>
-    <p className="muted">{trip.planningMode === 'host' ? 'Hosts edit the itinerary. Guests can vote and propose ideas.' : 'Everyone on this trip can collaborate.'}</p>
     <div className="card divided">{trip.people.map(person => <div className="person-row" key={person.id || person.name}>
       <Avatar person={person} /><div><strong>{person.name}</strong><small>{[person.city, person.role === 'Co-organizer' ? 'Host' : person.role].filter(Boolean).join(' · ')}</small></div><span className="muted">{rsvp[person.rsvp]}</span>
       {person.rsvp !== 'out' && <button className="text-button" aria-label={'Edit transport for ' + person.name} onClick={() => open('Transport for ' + person.name, () => <div className="stack">

@@ -95,7 +95,8 @@ export function TripForm({ trip, save, editStay }: { trip: Trip; editStay?: () =
         length, dateLabel: undefined, dateShort: undefined, month: undefined, note: get('note'),
         stay: stay || undefined, stayDetails: stay ? { ...current.stayDetails, name: stay } : undefined,
         targetMonth: month || undefined, planningBy: month ? format(subMonths(parseISO(month + '-01'), 2), 'yyyy-MM') : undefined,
-        planningMode: get('planningMode') === 'host' ? 'host' : 'collaborate',
+        planningMode: get('planningMode') === (trip.planningMode || 'collaborate') ? current.planningMode
+          : get('planningMode') === 'host' ? 'host' : 'collaborate',
         status: current.status === 'Confirmed' && (!start || !place) ? 'Planning' : current.status,
         items: current.items.map(item => item.day >= length ? { ...item, day: -1 } : item) }
     })

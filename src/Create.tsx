@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO, subMonths } from 'date-fns'
 import { ArrowRight, Bookmark, CalendarDays, ChevronLeft, ImagePlus, Sparkles, X } from 'lucide-react'
 import { blankTrip, coverFor, tripTypes, uid, vibes, type Person, type PlanningMode, type Template, type Trip } from './data'
-import { Cover, readPhoto } from './ui'
+import { Cover, PlanningAccess, readPhoto } from './ui'
 import { Emoji, emojiOptions } from './Emoji'
 import { remixItems } from './tripDetails'
 import { LocationField } from './LocationField'
@@ -98,10 +98,9 @@ export function CreateTrip({ template, previous, initialMode, person, close, sav
         <label>Trip length (days)<input type="number" min="1" max="60" value={calculated ?? length} readOnly={calculated !== undefined} onChange={event => setLength(Math.max(1, Math.min(60, Number(event.target.value))))} /></label>
         <div className="form-grid"><label>Individual maximum budget (optional)<input type="number" min="0" max="1000000" value={budget} onChange={event => setBudget(event.target.value)} placeholder="Per person" /></label>
         <label>Currency<select aria-label="Currency" value={currency} onChange={event => setCurrency(event.target.value)}>{['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'GTQ', 'MXN'].map(code => <option key={code}>{code}</option>)}</select></label></div>
-        <fieldset><legend>How should friends help?</legend><div className="stack">
-          {(['collaborate', 'host'] as const).map(option => <label className="checkbox" key={option}><input type="radio" name="planning-mode" checked={planningMode === option} onChange={() => setPlanningMode(option)} /><span><strong>{option === 'collaborate' ? 'Collaborate' : 'Host'}</strong><small>{option === 'collaborate' ? 'Everyone can edit the itinerary and vote.' : 'Hosts edit the itinerary. Guests can vote and propose ideas.'}</small></span></label>)}
-        </div></fieldset>
+
       </>}
+      {!idea && step === 0 && <PlanningAccess mode={planningMode} onChange={setPlanningMode} />}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="button-row wizard-actions"><button className="primary" type="submit" disabled={filing}>{step === steps.length - 1 ? idea ? 'Save idea' : 'Create trip' : 'Continue'} <ArrowRight size={18} /></button></div>
     </form>

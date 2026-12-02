@@ -93,8 +93,7 @@ export function placeIdea(trip: Trip, idea: Activity): { day: number; block: Blo
   }
 }
 
-export function itineraryFromIdeas(trip: Trip, privateMaximum?: string, groupMaximum?: number | null) {
-  const ideas = trip.items.filter(item => item.day < 0)
+export function itineraryFromIdeas(trip: Trip, ideas: Activity[], privateMaximum?: string, groupMaximum?: number | null) {
   const summary = budgetSummary(trip, privateMaximum, groupMaximum)
   const ideasByPrice = summary.limit === undefined ? ideas : [...ideas].sort((a, b) => (highestEstimate(a.price) ?? Infinity) - (highestEstimate(b.price) ?? Infinity))
   let current = trip

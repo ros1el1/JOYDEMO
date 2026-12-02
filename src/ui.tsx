@@ -2,7 +2,7 @@ import { appPath, photoPath } from './paths'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { CalendarDays, Check, ChevronLeft, CircleDashed, Clock3, Globe, House, MapPin, UserRound, X } from 'lucide-react'
-import type { Activity, Person, Status, Trip } from './data'
+import type { Activity, Person, PlanningMode, Status, Trip } from './data'
 
 export const dates = (trip: Trip) => trip.dateLabel || (trip.start ? format(parseISO(trip.start), 'MMM d') + (trip.end && trip.start !== trip.end ? '–' + format(parseISO(trip.end), trip.start.slice(0, 7) === trip.end.slice(0, 7) ? 'd' : 'MMM d') : '') : 'Dates TBD')
 export function statusOf(trip: Trip): Status {
@@ -110,8 +110,22 @@ export function Header({ title, subtitle, back, action, large }: { title: string
     <div className="header-text"><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>{action}
   </header>
 }
-export function Segmented({ options, value, onChange }: { options: string[]; value: string; onChange: (value: string) => void }) {
-  return <div className="segmented" role="group" aria-label="View">{options.map(option => <button key={option} aria-pressed={value === option} onClick={() => onChange(option)}>{option}</button>)}</div>
+export function Segmented({ options, value, onChange, label = 'View' }: { options: string[]; value: string; onChange: (value: string) => void; label?: string }) {
+  return <div className="segmented" role="group" aria-label={label}>{options.map(option => <button type="button" key={option} aria-pressed={value === option} onClick={() => onChange(option)}>{option}</button>)}</div>
+}
+const planningLabels = { collaborate: 'Collaborate', host: 'Host' }
+const planningAccessHelp = (mode?: PlanningMode) => mode === 'host'
+  ? 'Hosts edit the itinerary. Guests can vote and propose ideas.'
+  : 'Everyone on the trip can edit the itinerary and vote.'
+
+export function PlanningAccess({ mode = 'collaborate', onChange }: { mode?: PlanningMode; onChange?: (mode: PlanningMode) => void }) {
+  return <section className="planning-access" aria-label="Trip planning permissions">
+    <div className="row-between"><strong>Planning access</strong>{onChange
+      ? <Segmented label="Planning access" options={Object.values(planningLabels)} value={planningLabels[mode]}
+        onChange={value => onChange(value === planningLabels.host ? 'host' : 'collaborate')} />
+      : <strong>{planningLabels[mode]}</strong>}</div>
+    <small>{planningAccessHelp(mode)}</small>
+  </section>
 }
 export function Sheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
