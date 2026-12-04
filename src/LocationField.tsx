@@ -1,48 +1,8 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 
-type Mode = 'destination' | 'city' | 'airport' | 'transport'
-type Option = { value: string; detail: string; searchable: string[]; rank: number }
-let index: Promise<{ cities: Option[]; airports: Option[]; countries: Option[] }> | undefined
-const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
-function locations() {
-  return index ??= import('./place-data.json').then(({ default: data }) => {
-    const cities = data.cities as [string, string, string, number][]
-    const airports = data.airports as [string, string, string, string, number][]
-    return {
-      countries: [...new Set(cities.map(([, , country]) => country).filter(Boolean))]
-        .map(country => ({ value: country, detail: 'Country', rank: 8, searchable: [normalize(country)] })),
-      cities: cities.map(([city, region, country, population]) => {
-        const display = city === country && city === 'Guatemala' ? 'Guatemala City' : city
-        return {
-          value: display + ', ' + country, detail: region && region !== city ? region : '',
-          searchable: [display, display + ', ' + country, country].map(normalize), rank: Math.log10(Math.max(1, population)),
-        }
-      }),
-      airports: airports.map(([code, name, city, country, large]) => ({
-        value: code + ' · ' + (city || name), detail: city ? name + (country ? ' · ' + country : '') : country,
-        searchable: [code, city, name].map(normalize), rank: large ? 5 : 1,
-      })),
-    }
-  }).catch(error => { index = undefined; throw error })
-}
+import { findLocations, locationIndex, lookupLocations, normalizeLocation as normalize, type LocationOption } from './locations'
 
-function findMatches(entries: Option[], value: string) {
-  const query = normalize(value)
-  if (query.length < 2) return []
-  const candidates = entries.flatMap(entry => {
-    const [primary, ...secondary] = entry.searchable
-    const tier = primary === query ? 7 : primary.startsWith(query) ? 5
-      : secondary.some(term => term === query || term.startsWith(query)) ? 3
-      : entry.searchable.some(term => term.split(/\s+/).some(word => word.startsWith(query))) ? 1 : 0
-    return tier ? [{ entry, score: tier * 10 + entry.rank }] : []
-  }).sort((a, b) => b.score - a.score)
-  const used = new Set<string>()
-  return candidates.flatMap(({ entry }) => {
-    if (used.has(entry.value)) return []
-    used.add(entry.value)
-    return [entry]
-  }).slice(0, 7)
-}
+type Mode = 'destination' | 'city' | 'airport' | 'transport'
 
 export function LocationField({ label, mode, value, onChange, name, placeholder }: {
   label: string; mode: Mode; value: string; onChange: (value: string) => void; name?: string; placeholder?: string
@@ -50,22 +10,32 @@ export function LocationField({ label, mode, value, onChange, name, placeholder 
   const id = useId()
   const [active, setActive] = useState(false)
   const [focusedIndex, setFocusedIndex] = useState(-1)
-  const [data, setData] = useState<Awaited<ReturnType<typeof locations>>>()
+  const [data, setData] = useState<Awaited<ReturnType<typeof locationIndex>>>()
   const query = normalize(value)
   useEffect(() => {
     if (!active || query.length < 2 || data) return
     let mounted = true
-    void locations().then(loaded => { if (mounted) setData(loaded) }, () => {})
+    void locationIndex().then(loaded => { if (mounted) setData(loaded) }, () => {})
     return () => { mounted = false }
   }, [active, query.length, data])
-  const matches = useMemo(() => {
+  const local = useMemo(() => {
     if (!active || query.length < 2 || !data) return []
     const regions = mode === 'destination' ? data.countries : []
     const entries = mode === 'airport' ? data.airports : mode === 'transport' ? [...data.airports, ...data.cities] : [...regions, ...data.cities]
     const exact = entries.find(entry => entry.value === value)
-    return exact ? [] : findMatches(entries, query)
+    return exact ? [] : findLocations(entries, query)
   }, [active, data, mode, query, value])
-  const pick = (option: Option) => {
+  const [remote, setRemote] = useState<{ query: string; options: LocationOption[] }>()
+  useEffect(() => {
+    if (!active || !data || mode === 'airport' || query.length < 3 || local.length >= 4 ||
+      data.cities.some(entry => entry.value === value) || data.countries.some(entry => entry.value === value)) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => void lookupLocations(value, controller.signal)
+      .then(options => { if (!controller.signal.aborted) setRemote({ query, options }) }).catch(() => {}), 400)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [active, query, value, local.length, mode, data])
+  const matches = active && remote?.query === query ? [...new Map([...local, ...remote.options].map(option => [option.value, option])).values()].slice(0, 7) : local
+  const pick = (option: LocationOption) => {
     onChange(option.value)
     setActive(false)
     setFocusedIndex(-1)

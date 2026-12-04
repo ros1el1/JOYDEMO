@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { ArrowUpRight, Camera, ImagePlus, Lightbulb, Link2, MapPin, Plus, Shuffle } from 'lucide-react'
+import { ArrowUpRight, Camera, ImagePlus, Lightbulb, Link2, MapPin, Plus, Shuffle, Sparkles } from 'lucide-react'
 import { dayBlocks, uid, type Activity, type Block, type Pin, type Trip } from './data'
 import { budgetSummary, highestEstimate, itineraryFromIdeas, money, placeIdea } from './planning'
 import { editActivity, type PlannerProps } from './Planner'
 import { dayName, External, googleSearch, readPhoto, safeUrl, Segmented } from './ui'
 import { photoPath } from './paths'
+import { aiIdeasEnabled, extractRecommendations, recommendationsFromText } from './ideaRecommendations'
 
 const tabs = ['Activities', 'Food', 'Itinerary Inspo', 'Vibe'] as const
 type BoardTab = typeof tabs[number]
@@ -74,12 +75,12 @@ function LinkForm({ canEdit, kind, save }: { canEdit: boolean; kind?: string; sa
     const placement = isPlaceTitle(title, details.provider) ? String(data.get('placement')) : 'link'
     save(pin, { ...linkedIdea(pin, uid(), details), kind: kind || details.kind }, placement)
   }}>
-    <p className="muted">Add the name of a place or activity to schedule it. For a general travel post, save the link and add recommendations in Itinerary Inspo.</p>
+    <p className="muted">Import a travel guide, video, or place link. Review its recommendations in Itinerary Inspo, then shuffle them into your itinerary.</p>
     <label>Paste a link<input type="url" value={input} required onChange={event => { setInput(event.target.value); setError('') }} placeholder="https://…" /></label>
     {details && <div className="sage-card compact"><strong>{details.title}</strong><small>{[details.provider, details.address, details.kind === 'Activity' ? '' : details.kind].filter(Boolean).join(' · ')}</small></div>}
     <label>Name (optional)<input name="title" maxLength={110} placeholder={details?.title || 'Name the place or activity'} /></label>
     <label>Address (optional)<input name="address" maxLength={200} placeholder={details?.address || 'Street address or meeting point'} /></label>
-    <label>Where should it go?<select name="placement" defaultValue={canEdit ? "plan" : "idea"}>{canEdit && <option value="plan">Find a spot in my itinerary</option>}<option value="idea">Save as an idea</option><option value="link">Save link only</option></select></label>
+    <label>Where should it go?<select name="placement" defaultValue="link">{canEdit && <option value="plan">Find a spot in my itinerary</option>}<option value="idea">Save as an idea</option><option value="link">Save link only</option></select></label>
     {error && <p role="alert" className="form-error">{error}</p>}
     <button className="primary">Import link</button>
   </form>
@@ -87,9 +88,26 @@ function LinkForm({ canEdit, kind, save }: { canEdit: boolean; kind?: string; sa
 
 
 function recommendations(pin: Pin) {
-  if (pin.category !== 'itinerary' || !pin.note) return []
-  return pin.note.split(/\n|;/).map(line => line.replace(/^\s*(?:[-•*]|\d+[.)])?\s*/, '')
-    .replace(/^day\s+\d+\s*(?:[:–—-]\s*|$)/i, '').trim().slice(0, 110)).filter(Boolean).slice(0, 12)
+  const manual = pin.category === 'itinerary' && pin.note ? recommendationsFromText(pin.note) : []
+  return [...(pin.extracted || []), ...manual]
+}
+
+function ExtractForm({ pin, extract }: { pin: Pin; extract: (notes: string, clip?: File) => Promise<boolean> }) {
+  const [busy, setBusy] = useState(false)
+  return <form className="form-stack" onSubmit={event => {
+    event.preventDefault()
+    if (busy) return
+    const data = new FormData(event.currentTarget)
+    const file = data.get('clip')
+    setBusy(true)
+    void extract(String(data.get('source-text') || '').trim(), file instanceof File && file.size ? file : undefined).finally(() => setBusy(false))
+  }}>
+    <p className="muted">{pin.title}</p>
+    <label>Caption or transcript<textarea name="source-text" rows={5} maxLength={12000} placeholder="Paste the source text or a list of places mentioned" /></label>
+    {aiIdeasEnabled && <label>Video clip (optional)<input type="file" name="clip" accept="video/mp4,video/webm,video/quicktime" /><small>MP4, MOV, or WebM under 3 MB</small></label>}
+    {!aiIdeasEnabled && <small>Paste one place or activity per line to extract stops from text in the demo.</small>}
+    <button className="primary" disabled={busy}>{busy ? 'Reading source…' : 'Extract recommendations'}</button>
+  </form>
 }
 
 function ideasFromLinks(trip: Trip, known: Activity[], idFor: (pin: Pin, title: string) => string) {
@@ -109,18 +127,17 @@ function ideasFromLinks(trip: Trip, known: Activity[], idFor: (pin: Pin, title: 
     const stops = recommendations(pin)
     if (stops.length) {
       const url = pin.url && safeUrl(pin.url)
-      for (const title of stops) {
-        const evening = /\b(dinner|cocktails?)\b/i.test(title)
-        const food = evening || /\b(coffee|breakfast|brunch|lunch|restaurant|caf[eé]|food|pizza|bakery)\b/i.test(title)
-        add({ id: idFor(pin, title), title, day: -1, block: evening ? 'Evening' : food ? 'Midday' : 'Afternoon',
-          kind: food ? 'Food' : 'Activity', pinId: pin.id, url: url || undefined, linkKind: url ? 'reference' : undefined })
+      for (const stop of stops) {
+        add({ id: idFor(pin, stop.title), title: stop.title, day: -1, block: stop.block || 'Afternoon',
+          kind: stop.kind || 'Sightseeing', address: stop.address, notes: stop.context,
+          pinId: pin.id, url: url || undefined, linkKind: url ? linkDetails(url).linkKind : undefined })
       }
       if (url) links.add(url)
       continue
     }
 
     const url = pin.url && safeUrl(pin.url)
-    if (!url || pin.category === 'inspo' || links.has(url) || linkedPins.has(pin.id)) continue
+    if (pin.extracted || !url || pin.category === 'inspo' || links.has(url) || linkedPins.has(pin.id)) continue
     const details = linkDetails(url)
     const title = isPlaceTitle(pin.title, details.provider) ? pin.title : isPlaceTitle(details.title, details.provider) ? details.title : ''
     if (!title) { needsDetails.push(pin); continue }
@@ -132,12 +149,46 @@ function ideasFromLinks(trip: Trip, known: Activity[], idFor: (pin: Pin, title: 
 
 export function IdeasBoard({ trip, change, open, notify, go, canEdit = true, budget, budgetBand, preferredDay }: PlannerProps & { preferredDay?: number }) {
   const [tab, setTab] = useState<BoardTab>('Activities')
+  const [reading, setReading] = useState<string[]>([])
   const route = '/trip/' + trip.id
   const ideas = trip.items.filter(item => item.day < 0)
   const entries = ideas.filter(item => tab === 'Food' ? item.kind === 'Food' : item.kind !== 'Food')
   const inspiration = trip.pins.filter(pin => pin.photo || pin.category === 'inspo')
   const references = trip.pins.filter(pin => pin.category === 'itinerary' || !!pin.url)
   const addresses = trip.pins.filter(pin => pin.category === 'address')
+
+  async function extractFrom(pin: Pin, notes?: string, clip?: File, automatic = false) {
+    setReading(current => [...current, pin.id])
+    try {
+      const results = await extractRecommendations({ url: pin.url, notes, clip, destination: trip.destination })
+      if (!results.length) {
+        if (!automatic) notify('No recommendations found. Try pasting the caption or a list of places.')
+        return false
+      }
+      change(current => ({ ...current, pins: current.pins.map(entry => entry.id === pin.id && entry.url === pin.url ? { ...entry, extracted: results } : entry) }))
+      notify(results.length + (results.length === 1 ? ' recommendation is' : ' recommendations are') + ' ready to shuffle.')
+      return true
+    } catch (error) {
+      if (!automatic) notify(error instanceof Error ? error.message : 'Couldn’t read the source.')
+      return false
+    } finally {
+      setReading(current => current.filter(id => id !== pin.id))
+    }
+  }
+
+  function autoExtract(pin: Pin) {
+    if (!pin.url) return
+    const details = linkDetails(pin.url)
+    if (aiIdeasEnabled || details.provider === 'TikTok') {
+      void extractFrom(pin, undefined, undefined, true)
+      return
+    }
+    if (details.linkKind !== 'reference' && isPlaceTitle(pin.title, details.provider)) {
+      change(current => ({ ...current, pins: current.pins.map(entry => entry.id === pin.id ? { ...entry,
+        extracted: [{ title: pin.title, address: pin.address || details.address, kind: details.kind, block: details.block }],
+      } : entry) }))
+    }
+  }
 
   function importLink() {
     open('Import a link', close => <LinkForm canEdit={canEdit} kind={tab === 'Food' ? 'Food' : undefined} save={(pin, item, placement) => {
@@ -154,6 +205,7 @@ export function IdeasBoard({ trip, change, open, notify, go, canEdit = true, bud
         return { ...current, pins, items: [...current.items.filter(entry => entry.id !== nextSlot?.replaces),
           { ...item, pinId: linked.id, day: nextSlot?.day ?? -1, block: nextSlot?.block ?? item.block }] }
       })
+      if (!trip.pins.some(entry => entry.url === pin.url)) autoExtract(pin)
       close()
       setTab(placement === 'link' || slot ? 'Itinerary Inspo' : item.kind === 'Food' ? 'Food' : 'Activities')
       const price = highestEstimate(item.price)
@@ -173,8 +225,9 @@ export function IdeasBoard({ trip, change, open, notify, go, canEdit = true, bud
       const note = String(fields.get('note') || '').trim()
       if (input && !url || !url && !note) return
       const title = String(fields.get('title') || '').trim() || (url ? linkDetails(url).title : 'Trip recommendations')
-      const next: Pin = { ...pin, id: pin?.id || uid(), title, url, note, source: url ? linkDetails(url).provider : 'Note', category: 'itinerary' }
+      const next: Pin = { ...pin, id: pin?.id || uid(), title, url, note, extracted: pin?.url === url ? pin?.extracted : undefined, source: url ? linkDetails(url).provider : 'Note', category: 'itinerary' }
       change(current => ({ ...current, pins: pin ? current.pins.map(entry => entry.id === pin.id ? next : entry) : [...current.pins, next] }))
+      if (url && pin?.url !== url && !note) autoExtract(next)
       close(); notify('Itinerary inspiration saved.')
     }}><label>Title<input name="title" defaultValue={pin?.title} maxLength={110} /></label>
       <label>Link (optional)<input name="url" type="url" defaultValue={pin?.url} placeholder="TikTok, a travel site, or another source" /></label>
@@ -281,7 +334,7 @@ export function IdeasBoard({ trip, change, open, notify, go, canEdit = true, bud
       </article>)}
     </>}
     {tab === 'Itinerary Inspo' && <div className="stack">
-      <p className="muted">Save links and recommendations from friends or travel sites.</p>
+      <p className="muted">Import links and review their recommendations before shuffling them into your itinerary.</p>
       <div className="button-row"><button className="primary" onClick={() => addReference()}><Plus size={17} /> Add inspiration</button>
         <button className="btn-outline" onClick={importLink}><Link2 size={17} /> Import link</button></div>
     </div>}
@@ -309,11 +362,25 @@ export function IdeasBoard({ trip, change, open, notify, go, canEdit = true, bud
       const linked = trip.items.find(item => matchesPin(item, pin))
       return <article className="card pin-card" key={pin.id}>{tab === 'Vibe' && pin.photo && <img src={photoPath(pin.photo)} alt="" loading="lazy" />}<div className="compact stack">
         <div><strong>{pin.title}</strong><small>{[pin.source, pin.address].filter(Boolean).join(' · ')}</small>{pin.note && <p className="pin-note">{pin.note}</p>}</div>
+        {tab === 'Itinerary Inspo' && !!pin.extracted?.length && <ul className="link-recommendations">
+          {pin.extracted.map(stop => <li className="row-between" key={stop.title}>
+            <span>{titleKey(stop.title) === titleKey(pin.title) ? <small>{stop.context || 'Ready to shuffle'}</small>
+              : <><strong>{stop.title}</strong>{(stop.address || stop.context) && <small>{stop.address || stop.context}</small>}</>}</span>
+            <button className="text-button" aria-label={'Remove recommendation ' + stop.title} onClick={() => change(current => ({
+              ...current, pins: current.pins.map(entry => entry.id === pin.id ? { ...entry, extracted: entry.extracted?.filter(idea => idea.title !== stop.title) } : entry),
+            }))}>Remove</button></li>)}
+        </ul>}
         <div className="button-row">
           {pin.address && <External href={googleSearch(pin.address)}><MapPin size={15} /> Maps</External>}
           {pin.url && <External href={safeUrl(pin.url)}>Open link <ArrowUpRight size={15} /></External>}
           {tab === 'Itinerary Inspo' && <button className="text-button" onClick={() => addReference(pin)}>Edit recommendations</button>}
-          {tab !== 'Vibe' && !linked && <button className="btn-outline" onClick={() => savePinAsIdea(pin)}>Save as an idea</button>}
+          {tab === 'Itinerary Inspo' && pin.url && <button className="btn-outline" disabled={reading.includes(pin.id)} onClick={() =>
+            open('Extract recommendations', close => <ExtractForm pin={pin} extract={async (notes, clip) => {
+              const done = await extractFrom(pin, notes, clip)
+              if (done) close()
+              return done
+            }} />)}><Sparkles size={16} /> {reading.includes(pin.id) ? 'Reading source…' : 'Extract recommendations'}</button>}
+          {tab !== 'Vibe' && !linked && !pin.extracted?.length && <button className="btn-outline" onClick={() => savePinAsIdea(pin)}>Save as an idea</button>}
           {tab !== 'Vibe' && linked && <button className="btn-outline" onClick={() => linked.day < 0 ? setTab(linked.kind === 'Food' ? 'Food' : 'Activities') : go(route + '/plan/day/' + linked.day)}>{linked.day < 0 ? 'View idea' : 'View in itinerary'}</button>}
         </div>
         <button className="text-button left" onClick={() => { change(current => ({ ...current, pins: current.pins.filter(entry => entry.id !== pin.id) })); notify('Removed from Ideas.') }}>Remove</button>

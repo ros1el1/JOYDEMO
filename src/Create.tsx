@@ -31,10 +31,10 @@ export function CreateTrip({ template, previous, initialMode, person, close, sav
   const [error, setError] = useState('')
   const [filing, setFiling] = useState(false)
 
-  const base = template?.destination === destination ? template.cover : coverFor(destination)
-  const mood = tags.some(tag => /food|fashion|nightlife/i.test(tag)) ? [base[0], base[2], base[1]] : base
-  const rotated = [...mood.slice(shuffle % mood.length), ...mood.slice(0, shuffle % mood.length)]
-  const cover = visual === 'photo' && coverPhoto ? [coverPhoto, ...rotated.slice(0, 2)] : rotated
+  const generated = coverFor(destination, tags, type)
+  const base = [...new Set([...(template?.destination === destination ? template.cover : []), ...generated])]
+  const rotated = [...base.slice(shuffle % base.length), ...base.slice(0, shuffle % base.length)]
+  const cover = visual === 'photo' && coverPhoto ? [coverPhoto, ...rotated.slice(0, 2)] : rotated.slice(0, 3)
   const calculated = start && end ? differenceInCalendarDays(parseISO(end), parseISO(start)) + 1 : undefined
   const idea = mode === 'idea'
 
@@ -91,7 +91,7 @@ export function CreateTrip({ template, previous, initialMode, person, close, sav
         {visual === 'icon' ? <div className="emoji-picker">{emojiOptions.map(([emoji, label]) => <button type="button" className="btn-outline" key={emoji} aria-pressed={icon === emoji} aria-label={label} onClick={() => setIcon(emoji)}><Emoji value={emoji} /></button>)}</div>
           : <><div className="card cover-card"><Cover photos={cover} small /></div>{visual === 'photo'
             ? <label>Upload cover photo<input type="file" accept="image/*" onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void readPhoto(file).then(setCoverPhoto, failure => setError(failure.message)) }} /></label>
-            : <button className="btn-outline" type="button" onClick={() => setShuffle(shuffle + 1)}><Sparkles size={17} /> Generate a vision</button>}</>}
+            : <button className="btn-outline" type="button" onClick={() => setShuffle(shuffle + 1)}><Sparkles size={17} /> Shuffle photos</button>}</>}
       </>}
       {step === 2 && !idea && <>
         <div className="form-grid"><label>Start date<input type="date" value={start} onChange={event => setStart(event.target.value)} /></label><label>End date<input type="date" value={end} min={start || undefined} onChange={event => setEnd(event.target.value)} /></label></div>

@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { ArrowUpRight, CalendarDays, CalendarPlus, Check, ChevronRight, Clipboard, Hotel, Link2, Map, MapPin, Navigation, Plane, Plus, Share, SlidersHorizontal, Sparkles } from 'lucide-react'
-import { images, uid, type PackingItem, type Person, type Poll, type RSVP, type Trip } from './data'
+import { coverFor, images, uid, type PackingItem, type Person, type Poll, type RSVP, type Trip } from './data'
 import { Avatar, AvatarStack, Badge, Cover, External, Header, calendarUrl, dates, dayName, googleSearch, statusOf, timeLabel } from './ui'
 import { addDateOption, TripForm } from './Logistics'
+import { TripWeather } from './TripWeather'
 import { editTransport, TransportList } from './Transport'
 import { isDatePoll, isOpenPoll, isTemplatePoll, monthLabel, setTripDates } from './tripDetails'
 import { starterItinerary, budgetSummary, highestEstimate, money, packingSection, packingSuggestions } from './planning'
@@ -25,7 +26,7 @@ export function Overview({ trip, change, open, notify, go, share, isOrganizer, b
   const response = trip.people.find(member => member.name === 'You')?.rsvp
   const attendance = response === 'out' ? 'Can’t make it' : response === 'maybe' ? 'Tentative' : response === 'confirmed' || response === 'in' ? 'Going' : ''
   const [coverIndex, setCoverIndex] = useState(0)
-  const availablePhotos = [...new Set([...(trip.photos || []).map(photo => photo.src), ...trip.cover])]
+  const availablePhotos = [...new Set([...(trip.photos || []).map(photo => photo.src), ...trip.cover, ...coverFor(trip.destination, trip.tags, trip.type)])]
   const cover = Array.from({ length: 3 }, (_, index) => availablePhotos[(coverIndex + index) % availablePhotos.length]).filter(Boolean)
   const edit = () => open('Edit trip details', close => <TripForm trip={trip} editStay={() => go(route + '/stay')} save={update => { change(update); notify('Trip updated.'); close() }} />)
   const startPlanning = () => {
@@ -34,7 +35,7 @@ export function Overview({ trip, change, open, notify, go, share, isOrganizer, b
     notify('Trip moved to Planning.')
   }
   return <div className="stack">
-    <div className={'card cover-card ' + (status === 'Confirmed' ? 'confirmed-cover' : '')}><Cover photos={cover} />{availablePhotos.length > 3 && <button className="btn-outline shuffle-photos" onClick={() => setCoverIndex(index => (index + 1) % availablePhotos.length)}>Shuffle photos</button>}</div>
+    <div className={'card cover-card ' + (status === 'Confirmed' ? 'confirmed-cover' : '')}><Cover photos={cover} />{availablePhotos.length > 1 && <button className="btn-outline shuffle-photos" onClick={() => setCoverIndex(index => (index + 1) % availablePhotos.length)}>Shuffle photos</button>}</div>
     <div className="row-between"><div><p><strong>{trip.destination || 'Destination TBD'}</strong></p><p className="muted">{status === 'Idea' ? monthLabel(trip.targetMonth) || 'Saved for later' : dates(trip)}</p></div><Badge status={status} /></div>
     {!!trip.tags.length && <div className="chips" aria-label="Trip vibe">{trip.tags.map(tag => <span className="chip static" key={tag}>{tag}</span>)}</div>}
     {status === 'Idea' ? <>
@@ -50,6 +51,7 @@ export function Overview({ trip, change, open, notify, go, share, isOrganizer, b
         <button className="btn-outline" onClick={() => go(route + '/plan')}>Open itinerary</button>
         <button className="btn-outline" onClick={() => void share('join')}><Share size={17} /> Invite friends</button>
       </div>
+      <TripWeather trip={trip} />
       <section className="card compact stack"><h3>Trip details</h3>
         <div className="row-between rule"><span>Destination</span><strong>{trip.destination || 'Still open'}</strong></div>
         {[

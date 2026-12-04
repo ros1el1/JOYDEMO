@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Camera, ImagePlus, Music2 } from 'lucide-react'
 import { uid, type TripPhoto } from './data'
-import { type PlannerProps, SingleInput } from './Planner'
+import { type PlannerProps } from './Planner'
 import { External, readPhoto } from './ui'
 import { photoPath } from './paths'
 
@@ -70,10 +70,17 @@ export function PhotoBoard({ trip, change, open, notify, go }: PlannerProps) {
     <div className="recap-grid">{trip.photos?.map((photo, index) => <article className="card pin-card" key={photo.id}>
       <img src={photoPath(photo.src)} alt={photo.caption || 'Trip photo ' + (index + 1)} />
       <div className="compact stack">{photo.caption && <p>{photo.caption}</p>}
-        <button className="text-button left" onClick={() => open('Photo caption', close => <SingleInput label="Caption" initial={photo.caption} submitLabel="Save caption" submit={caption => {
-          change(current => ({ ...current, photos: current.photos?.map(entry => entry.id === photo.id ? { ...entry, caption } : entry) }))
-          close(); notify('Caption saved.')
-        }} />)}>{photo.caption ? 'Edit caption' : 'Add caption'}</button>
+        {photo.place && <small>{photo.place}</small>}
+        <button className="text-button left" onClick={() => open('Photo details', close => <form className="form-stack" onSubmit={event => {
+          event.preventDefault()
+          const details = new FormData(event.currentTarget)
+          const caption = String(details.get('caption') || '').trim()
+          const place = String(details.get('place') || '').trim()
+          change(current => ({ ...current, photos: current.photos?.map(entry => entry.id === photo.id ? { ...entry, caption, place } : entry) }))
+          close(); notify('Photo details saved.')
+        }}><label>Caption<input name="caption" defaultValue={photo.caption} maxLength={220} /></label>
+          <label>Photo location<input name="place" defaultValue={photo.place} placeholder={trip.destination || 'City or region'} maxLength={100} /></label>
+          <button className="primary">Save caption</button></form>)}>{photo.caption ? 'Edit caption' : 'Add caption'}</button>
         <button className="text-button left" onClick={() => {
           change(current => ({ ...current, photos: current.photos?.filter(entry => entry.id !== photo.id) }))
           notify('Photo removed.', () => change(current => current.photos?.some(entry => entry.id === photo.id) ? current : {

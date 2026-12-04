@@ -77,6 +77,7 @@ export function TripForm({ trip, save, editStay }: { trip: Trip; editStay?: () =
   const [error, setError] = useState('')
   const [destination, setDestination] = useState(trip.destination)
   const [cover, setCover] = useState(trip.cover)
+  const [customCover, setCustomCover] = useState(trip.cover[0]?.startsWith('data:'))
   const [start, setStart] = useState(trip.start)
   const [end, setEnd] = useState(trip.end)
   const [month, setMonth] = useState(trip.targetMonth || '')
@@ -104,7 +105,7 @@ export function TripForm({ trip, save, editStay }: { trip: Trip; editStay?: () =
     <label>Trip name<input required name="name" maxLength={100} defaultValue={trip.name} /></label>
     <LocationField label="Destination" mode="destination" value={destination} onChange={value => {
       setDestination(value)
-      if (cover === trip.cover || cover === coverFor(destination)) setCover(coverFor(value))
+      if (!customCover) setCover(coverFor(value, trip.tags, trip.type).slice(0, 3))
     }} />
     {trip.status === 'Idea' ? <label>Target month (optional)<input type="month" value={month} onChange={event => setMonth(event.target.value)} /></label> :
       <div className="form-grid"><label>Start date<input type="date" value={start} onChange={event => setStart(event.target.value)} /></label><label>End date<input type="date" value={end} min={start || undefined} onChange={event => setEnd(event.target.value)} /></label></div>}
@@ -113,10 +114,10 @@ export function TripForm({ trip, save, editStay }: { trip: Trip; editStay?: () =
     <label>Description<textarea name="note" defaultValue={trip.note} maxLength={600} /></label>
     <label>Planning access<select name="planningMode" defaultValue={trip.planningMode || 'collaborate'}><option value="collaborate">Collaborate · Everyone can edit</option><option value="host">Host · Guests can vote and propose ideas</option></select></label>
     <Cover photos={cover} small />
-    <div className="button-row"><button className="btn-outline" type="button" onClick={() => setCover([...cover.slice(1), cover[0]])}>Shuffle cover</button>
+    <div className="button-row"><button className="btn-outline" type="button" onClick={() => { setCustomCover(true); setCover([...cover.slice(1), cover[0]]) }}>Shuffle cover</button>
     <label className="btn-outline file-button">Upload photo<input type="file" accept="image/*" onChange={event => {
       const file = event.target.files?.[0]
-      if (file) void readPhoto(file).then(photo => setCover(current => [photo, ...current].slice(0, 3)), reason => setError(reason.message))
+      if (file) void readPhoto(file).then(photo => { setCustomCover(true); setCover(current => [photo, ...current].slice(0, 3)) }, reason => setError(reason.message))
     }} /></label></div>
     {error && <p role="alert" className="form-error">{error}</p>}
     <button className="primary">Save changes</button>

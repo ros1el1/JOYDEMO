@@ -1,3 +1,5 @@
+import { hillCountry, recapDestinations, travelCovers } from './travelPhotos'
+
 export type RSVP = 'confirmed' | 'in' | 'maybe' | 'invited' | 'out'
 export type Status = 'Confirmed' | 'Planning' | 'Idea' | 'Completed' | 'Happening' | 'Cancelled'
 export type Block = 'Morning' | 'Midday' | 'Afternoon' | 'Evening' | 'Late night'
@@ -11,10 +13,11 @@ export type Poll = {
   id: string; question: string; deadline: string; options: { label: string; detail?: string; votes: number; start?: string; end?: string }[];
   kind?: 'dates' | 'activity'; day?: number; time?: string; choice?: number; closed?: boolean; winner?: number; multiple?: boolean; anonymous?: boolean; reveal?: boolean; choices?: number[];
 }
-export type Pin = { id: string; title: string; url?: string; photo?: string; source: string; category?: 'inspo' | 'address' | 'link' | 'itinerary'; address?: string; note?: string }
+export type LinkRecommendation = { title: string; address?: string; kind?: string; block?: Block; context?: string }
+export type Pin = { id: string; title: string; url?: string; photo?: string; source: string; category?: 'inspo' | 'address' | 'link' | 'itinerary'; address?: string; note?: string; extracted?: LinkRecommendation[] }
 export type Arrival = { id?: string; person: Person; route: string; time: string; status: string; minutes: number; mode?: 'Flight' | 'Car' | 'Train'; date?: string; origin?: string; service?: string; arrivalPoint?: string; departurePoint?: string; companions?: Person[] }
 export type PackingItem = { id?: string; label: string; done: boolean; assigned?: string; personal?: boolean; section?: 'outfits' | 'personal' }
-export type TripPhoto = { id: string; src: string; caption?: string }
+export type TripPhoto = { id: string; src: string; caption?: string; place?: string }
 export type Stay = { name: string; address?: string; bookingUrl?: string; room?: string; wifi?: string; checkIn?: string }
 export type PlanningMode = 'collaborate' | 'host'
 export type Trip = {
@@ -46,12 +49,7 @@ export const cityCovers = {
   lisbon: [images.lisbon, images.coffee, images.pizza],
   austin: [images.austin, images.coffee, images.pizza],
 }
-export function coverFor(destination: string) {
-  if (/guatemala|antigua|atitl[aá]n/i.test(destination)) return cityCovers.guatemala
-  if (/portugal|lisbon/i.test(destination)) return cityCovers.lisbon
-  if (/austin|texas/i.test(destination)) return cityCovers.austin
-  return cityCovers.nyc
-}
+export const coverFor = travelCovers
 const option = (label: string, detail: string, votes: number) => ({ label, detail, votes })
 export const lunch: Poll = { id: 'nyc-lunch', question: 'Lunch', kind: 'activity', day: 1, time: '12:30', deadline: 'Vote by 8 PM', choice: 0, options: [option('L’industrie pizza', 'West Village, $', 3), option('Chelsea Market', 'Chelsea, $$', 2)] }
 const tripDefaults = {
@@ -133,6 +131,22 @@ export const templates: Template[] = [
     item('lis2', 'Pastéis de Belém', 1, 'Morning', { area: 'Belém', address: 'Rua de Belém 84, Lisbon', duration: 45, kind: 'Food', url: 'https://pasteisdebelem.pt/en/', provider: 'Pastéis de Belém' }),
     item('lis3', 'Miradouro da Senhora do Monte', 2, 'Evening', { address: 'Largo Monte, Lisboa', duration: 60, kind: 'Outdoors' }),
   ] },
+  { id: 'fredericksburg', title: 'Two days in Texas Hill Country', destination: 'Fredericksburg, Texas', cover: hillCountry.slice(0, 3),
+    length: 2, budget: '$180–350', season: 'March–May or September–November', group: 'Friends or couples', tags: ['Food', 'Outdoors', 'Culture'],
+    summary: 'Main Street storefronts, vineyards, and a pink granite summit.',
+    items: [
+      item('fb1', 'Browse historic Main Street', 0, 'Morning', { kind: 'Shopping', address: 'Main Street, Fredericksburg, TX' }),
+      item('fb2', 'Visit a Texas Hill Country vineyard', 0, 'Afternoon', { kind: 'Tour', area: 'Texas Wine Trail' }),
+      item('fb3', 'Hike Enchanted Rock', 1, 'Morning', { kind: 'Outdoors', address: 'Enchanted Rock State Natural Area, Fredericksburg, TX', notes: 'Check entry passes, trail conditions, and opening hours before you go.' }),
+      item('fb4', 'Explore the Pioneer Museum', 1, 'Afternoon', { kind: 'Culture', address: '325 W Main St, Fredericksburg, TX' }),
+    ] },
+  ...recapDestinations.filter(entry => entry.activities.length).map((entry): Template => ({
+    id: entry.key, title: 'Two days in ' + entry.place.split(',')[0], destination: entry.place,
+    cover: coverFor(entry.place, entry.tags).slice(0, 3), length: 2, budget: 'Varies', season: 'Check local weather', group: 'Flexible',
+    tags: entry.tags, summary: 'A two-day starting point for exploring ' + entry.place + '.',
+    items: entry.activities.map((title, index) => item(entry.key + '-' + index, title, Math.floor(index / 2), index % 2 ? 'Afternoon' : 'Morning', { area: entry.place })),
+  })),
+
 ]
 export const dayBlocks: Block[] = ['Morning', 'Midday', 'Afternoon', 'Evening', 'Late night']
 export const tripTypes = ['TBD', 'Friends', 'Couples', 'Family', 'Celebration', 'Solo', 'Work + play']

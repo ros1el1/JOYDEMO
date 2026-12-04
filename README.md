@@ -37,3 +37,15 @@ Google Maps directions, Google Flights searches, Google Calendar event links, an
 With a FlightAware AeroAPI account, deploy the `flight-status` Edge Function, set `FLIGHTAWARE_API_KEY` as a Supabase secret, and rebuild with `VITE_ENABLE_FLIGHT_STATUS=true`. Connected trips refresh flight status and local times for nearby travel dates when a flight number is saved. Demo mode provides a flight-status search link.
 
 Location suggestions use a bundled, compact index derived from [city-timezones](https://github.com/kevinroberts/city-timezones) under the MIT License and [airport-data-js](https://airportdata.dev/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The index keeps city, region, country, and population fields, and filters airports to those with scheduled service.
+
+### Extract recommendations from trip links
+
+In Ideas, imported links can suggest stops before you shuffle them into the itinerary. The browser demo can read named place links and lists pasted from a caption. For authenticated AI extraction, apply the migrations, deploy `idea-recommendations`, set the server-side `GEMINI_API_KEY`, and rebuild with `VITE_ENABLE_AI_IDEAS=true`. The default model is `gemini-2.5-flash`. To use a compatible model, set `GEMINI_IDEA_MODEL` in the Edge Function environment.
+
+The Edge Function uses Gemini URL Context for readable public articles, direct video analysis for public YouTube videos and short uploaded clips, and public caption metadata for TikTok. For automatic TikTok transcripts, set `APIFY_TOKEN` and `APIFY_TIKTOK_ACTOR` to an actor that accepts `postURLs` and `shouldDownloadSubtitles` and returns the transcript as text or timed subtitle segments. If a provider hides its source, paste the caption or transcript in **Extract recommendations**. Review extracted suggestions against the source before adding them to the itinerary.
+
+### Weather and travel recaps
+
+On a dated trip, Overview shows forecast days from Open-Meteo starting ten days before travel. Forecasts require an internet connection and a recognizable destination. The supplemental U.S. index comes from GeoNames via cities.json. See [location data attribution](public/location-data-notices.txt).
+
+Rewind uses photos from completed trips with optional photo-level location labels. The sample uses photo tiles recreated from the supplied screenshot. Its six destinations also appear in Explore. Trip covers use bundled generated photos matched to the destination and selected vibes.

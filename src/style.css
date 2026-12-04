@@ -467,3 +467,26 @@ input[type="file"] {font-size:13px}
 
 .shuffle-preview {list-style:none;margin:0;padding:0}
 .shuffle-preview li {padding:8px 11px}
+
+.trip-header-emoji {display:grid;place-items:center;font-size:24px}
+.trip-weather .row-between a {font-size:12px;text-decoration:underline;text-underline-offset:2px}
+.weather-days {gap:7px}
+.weather-day {flex:0 0 68px;display:grid;justify-items:center;gap:4px;padding:8px 4px;background:var(--sage-soft);border-radius:10px;color:var(--ink);font-size:13px;white-space:nowrap}
+.weather-day small {font-size:11px}
+
+.travel-story {display:grid;gap:13px;background:#edeaf3;color:#1f2b25;border-radius:16px;padding:12px}
+.travel-story header {display:grid;gap:4px}
+.travel-story h2 {font-family:"Crimson Text",Georgia,serif;font-size:clamp(30px,9vw,47px);font-weight:400;letter-spacing:-.037em;line-height:1}
+.travel-story header p {color:#5f6b62;font-size:14px}
+.travel-story-tiles {position:relative;width:100%}
+.travel-story figure {position:absolute}
+.travel-story figure img {width:100%;object-fit:cover;border-radius:12px}
+.travel-story figcaption {display:flex;gap:4px;align-items:center;font-size:clamp(10px,2.8vw,14px);padding-top:3px;white-space:nowrap}
+.travel-story figcaption span {overflow:hidden;text-overflow:ellipsis}
+.travel-story figcaption svg {color:#ad4868}
+
+.link-recommendations {display:grid;gap:5px;list-style:none;margin:4px 0;padding:0}
+.link-recommendations li {border-bottom:1px solid var(--line);padding:4px 0}
+.link-recommendations li span {min-width:0;overflow-wrap:anywhere}
+
+.recap-destination {max-width:54%;text-overflow:ellipsis}

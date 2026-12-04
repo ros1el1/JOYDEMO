@@ -7,6 +7,8 @@ import { Budget, Overview, Packing, People, PreviewTrip, Today, Votes, openRsvp,
 import { Explore, exploreCover, Plans, ProfileForm, ProfileScreen, Recap, Rewind, Settings, TemplateScreen } from './Discovery'
 import { Header, Nav, PlanningAccess, Sheet, dates, statusOf } from './ui'
 import Home from './Home'
+import { Emoji } from './Emoji'
+import { travelPhotoPaths } from './travelPhotos'
 import { CreateTrip } from './Create'
 import { IdeasBoard } from './Ideas'
 import { PhotoBoard, Playlist } from './TripExtras'
@@ -22,7 +24,7 @@ import { cloud, castCloudVote, changeCloudTrip, loadTrips, saveCloudBudget, save
 
 const demo = !cloud
 const demoTrips = [nyc, austin, lisbon, ...pastTrips]
-const validImage = (url: string) => Object.values(images).includes(url)
+const validImage = (url: string) => Object.values(images).includes(url) || travelPhotoPaths.has(url)
 function previewShape(trip: Trip, details: boolean): Trip {
   const cover = trip.cover.filter(validImage)
   return { ...blankTrip(trip.id, trip.name), inviteCode: undefined, destination: trip.destination, type: trip.type,
@@ -293,8 +295,9 @@ export default function App() {
     page = <Explore go={go} profile={profile} trips={visible} />
   } else if (base === 'world' && selectedTemplate) {
     const available = remixItems(selectedTemplate.items)
-    page = <TemplateScreen template={{ ...selectedTemplate, cover: exploreCover(selectedTemplate, visible) }} go={go} use={() => startCreate(selectedTemplate, undefined, 'planning')}
-      saveIdea={() => startCreate(selectedTemplate, undefined, 'idea')} suggest={() => open('Add activities to a trip', finish => <form className="form-stack" onSubmit={event => {
+    const template = { ...selectedTemplate, cover: exploreCover(selectedTemplate, visible) }
+    page = <TemplateScreen template={template} go={go} use={() => startCreate(template, undefined, 'planning')}
+      saveIdea={() => startCreate(template, undefined, 'idea')} suggest={() => open('Add activities to a trip', finish => <form className="form-stack" onSubmit={event => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
         const target = String(form.get('trip') || '')
@@ -391,7 +394,7 @@ export default function App() {
     const route = '/trip/' + trip.id
     if (recap) {
       page = statusOf(trip) === 'Completed' || trip.photos?.length
-        ? <Recap key={trip.id + section} trip={trip} story={story && !!trip.photos?.length} go={go} notify={say} next={() => startCreate(undefined, trip)}
+        ? <Recap key={trip.id} trip={trip} story={story && !!trip.photos?.length} go={go} notify={say} next={() => startCreate(undefined, trip)}
           share={() => void shareTrip(trip, 'view')} remix={() => remix(trip)} />
         : <div className="screen"><Header title="Trip recap" back={() => go(route)} /><p>Your recap will be ready after the trip.</p></div>
     } else if (base === 'activity') {
@@ -426,7 +429,7 @@ export default function App() {
       const attending = trip.people.filter(member => ['in', 'confirmed'].includes(member.rsvp)).length
       page = <div className="screen trip-screen">
         <Header title={trip.name} subtitle={statusOf(trip) === 'Idea' ? monthLabel(trip.targetMonth) || 'Saved for later' : dates(trip) + ', ' + (attending) + ' going'} back={() => go('/')}
-          action={<button className="icon-button" aria-label="Open itinerary map" onClick={() => mapSheet(open, trip)}><Map /></button>} />
+          action={<>{trip.icon && <span className="trip-header-emoji"><Emoji value={trip.icon} /></span>}<button className="icon-button" aria-label="Open itinerary map" onClick={() => mapSheet(open, trip)}><Map /></button></>} />
         <div className="trip-tabs" aria-label="Trip navigation">{tabs.map(([label, suffix]) => <button key={label} aria-current={suffix.slice(1) === current ? 'page' : undefined} onClick={() => go(route + suffix)}>{label}</button>)}</div>
         <PlanningAccess mode={trip.planningMode} onChange={isOrganizer ? mode => updateTrip(trip.id, current =>
           current.planningMode === mode ? current : { ...current, planningMode: mode }) : undefined} />
@@ -437,7 +440,7 @@ export default function App() {
   } else {
     page = <div className="screen"><Header title="Page unavailable" back={() => go('/')} /><p>Open your trips or explore a template.</p><button className="primary" onClick={() => go('/')}>Back to Home</button></div>
   }
-  return <div className={'app-shell' + (story ? ' app-story' : '')} data-theme={theme}>
+  return <div className="app-shell" data-theme={theme}>
     <main className="app-content" ref={scroll}>{page}</main>
     {(demo || session) && !story && base !== 'create' && base !== 'join' && base !== 'shared' && <Nav active={active} go={go} add={() => startCreate()} />}
     {sheet && <Sheet key={sheet.title} title={sheet.title} close={close}>{sheet.render(close)}</Sheet>}

@@ -29,3 +29,8 @@ SOFTWARE.
 
 airport-data-js is distributed under Creative Commons Attribution 4.0
 International (https://creativecommons.org/licenses/by/4.0/).
+
+The supplemental U.S. place index derives from cities.json 1.1.67 and the
+GeoNames Gazetteer (https://www.geonames.org), under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). The index retains place names,
+state, and rounded coordinates, with duplicate city and state pairs removed.

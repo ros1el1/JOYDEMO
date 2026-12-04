@@ -32,6 +32,7 @@ export function starterItinerary(trip: Trip, budget?: string): Activity[] {
   const destination = normalize(trip.destination)
   const template = templates.find(entry => {
     const city = normalize(entry.destination.split(',')[0])
+    if (entry.id === 'fredericksburg' && /\b(virginia|va|pennsylvania|pa)\b/.test(destination)) return false
     return (' ' + destination + ' ').includes(' ' + city + ' ') || (entry.id === 'new-york' && /\bnyc\b/.test(destination))
   })
   const context = normalize([trip.destination, trip.type, ...trip.tags].join(' '))
