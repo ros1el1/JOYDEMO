@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { appPath } from './paths'
 
-export function ReadConfirmation({ onRead }: { onRead: (text: string) => void }) {
+export function ReadConfirmation({ onRead }: { onRead: (text: string) => void | boolean }) {
   const [status, setStatus] = useState('')
   const [reading, setReading] = useState(false)
   async function read(file: File) {
@@ -21,10 +21,19 @@ export function ReadConfirmation({ onRead }: { onRead: (text: string) => void })
         cacheMethod: 'none',
       })
       try {
-        const { data } = await worker.recognize(file)
+        const bitmap = await createImageBitmap(file)
+        const canvas = document.createElement('canvas')
+        const scale = Math.min(2.4, Math.max(1, 1100 / bitmap.width), Math.sqrt(7_000_000 / (bitmap.width * bitmap.height)))
+        canvas.width = Math.round(bitmap.width * scale)
+        canvas.height = Math.round(bitmap.height * scale)
+        const context = canvas.getContext('2d')
+        context?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+        bitmap.close()
+        const { data } = await worker.recognize(context ? canvas : file)
         if (!data.text.trim()) throw new Error('No text found')
-        onRead(data.text)
-        setStatus('Review the filled fields before saving.')
+        setStatus(onRead(data.text) === false
+          ? 'No booking fields found. Try a clearer screenshot or enter the details below.'
+          : 'Review the filled fields before saving.')
       } finally {
         await worker.terminate()
       }
@@ -37,6 +46,7 @@ export function ReadConfirmation({ onRead }: { onRead: (text: string) => void })
   return <div className="stack">
     <label>Read confirmation screenshot<input type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" disabled={reading} onChange={event => {
       const file = event.currentTarget.files?.[0]
+      event.currentTarget.value = ''
       if (file) void read(file)
     }} /></label>
     <small role="status">{status || 'The image is read on this device.'}</small>

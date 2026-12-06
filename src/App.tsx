@@ -13,7 +13,8 @@ import { CreateTrip } from './Create'
 import { IdeasBoard } from './Ideas'
 import { PhotoBoard, Playlist } from './TripExtras'
 import { FormLocationField } from './LocationField'
-import { DatesPanel, StayForm, StaySummary, Travel } from './Logistics'
+import { DatesPanel, Stays, Travel } from './Logistics'
+import { TripPlaces } from './TripPlaces'
 import { isRemixable, monthLabel, remixItems } from './tripDetails'
 import { InviteInstall, useInstalled } from './InviteInstall'
 import { packingSuggestions, starterItinerary } from './planning'
@@ -54,13 +55,27 @@ function makeSnapshot(trip: Trip, details: boolean) {
   const data = new TextEncoder().encode(JSON.stringify(previewShape(trip, details)))
   return btoa(Array.from(data, byte => String.fromCharCode(byte)).join(''))
 }
-function shareDialog(open: OpenSheet, notify: Notify, title: string, url: string, note?: string) {
-  open(title, () => <div className="form-stack">
+function ShareLink({ url, title, note }: { url: string; title: string; note?: string }) {
+  const [copied, setCopied] = useState<boolean>()
+  const input = useRef<HTMLInputElement>(null)
+  async function copy() {
+    if (navigator.clipboard?.writeText) {
+      try { await navigator.clipboard.writeText(url); setCopied(true); return } catch { /* Select the link for a manual copy. */ }
+    }
+    input.current?.focus()
+    input.current?.select()
+    try { setCopied(document.execCommand('copy')) } catch { setCopied(false) }
+  }
+  return <div className="form-stack">
     {note && <p className="muted">{note}</p>}
-    <label>Link<input readOnly value={url} onFocus={event => event.target.select()} /></label>
-    <div className="button-row"><button className="primary" onClick={() => void navigator.clipboard.writeText(url).then(() => notify('Link copied.'), () => notify('Select and copy the link above.'))}><Link2 size={17} /> Copy link</button>
+    <label>Link<input ref={input} readOnly value={url} onFocus={event => event.target.select()} /></label>
+    <div className="button-row"><button className="primary" onClick={() => void copy()}>{copied ? <Check size={17} /> : <Link2 size={17} />} {copied ? 'Copied!' : 'Copy link'}</button>
     {!!navigator.share && <button className="btn-outline" onClick={() => void navigator.share({ title, url }).catch(() => {})}><Share2 size={17} /> Share</button>}</div>
-  </div>)
+    {copied !== undefined && <p role="status">{copied ? 'Link copied. It’s ready to paste into a message.' : 'The link is selected. Use your device’s Copy command.'}</p>}
+  </div>
+}
+function shareDialog(open: OpenSheet, title: string, url: string, note?: string) {
+  open(title, () => <ShareLink key={url} title={title} url={url} note={note} />)
 }
 const titles: Record<string, string> = { ideas: 'Ideas', inspo: 'Ideas', dates: 'Dates', stay: 'Stay', travel: 'Travel', budget: 'Trip budget', packing: 'Packing list', playlist: 'Playlist', photos: 'Photo board', today: 'Today’s plan' }
 
@@ -111,10 +126,17 @@ export default function App() {
   }
   const open: OpenSheet = (title, render) => setSheet({ title, render })
   const close = () => setSheet(undefined)
-  const go = (target: string) => {
+  const go = (target: string, replace = false) => {
     const url = appPath(target)
-    if (location.pathname + location.hash !== url) history.pushState({}, '', url)
+    if (location.pathname + location.hash !== url) {
+      if (replace) history.replaceState(history.state, '', url)
+      else history.pushState({ jolidayPrevious: true }, '', url)
+    }
     setPath(currentRoute()); close(); setCreate(undefined); scroll.current?.scrollTo({ top: 0 })
+  }
+  const backFrom = (fallback: string) => {
+    if (history.state?.jolidayPrevious) history.back()
+    else go(fallback)
   }
   useEffect(() => {
     const pop = () => { setPath(currentRoute()); setCreate(undefined); close(); scroll.current?.scrollTo({ top: 0 }) }
@@ -175,7 +197,7 @@ export default function App() {
   }
   function startCreate(template?: Template, previous?: Trip, initialMode?: 'idea' | 'planning') {
     createFrom.current = path
-    history.pushState({}, '', appPath('/create'))
+    history.pushState({ jolidayPrevious: true }, '', appPath('/create'))
     setPath('/create'); setCreate({ template, previous, initialMode }); close(); scroll.current?.scrollTo({ top: 0 })
   }
   async function shareTrip(trip: Trip, mode: 'join' | 'view') {
@@ -189,14 +211,14 @@ export default function App() {
           code = result.data
           void refreshCloud(cloudUser).catch(cloudError)
         }
-        shareDialog(open, say, mode === 'join' ? 'Invite friends' : 'Share itinerary', location.origin + appPath((mode === 'join' ? '/join/' : '/shared/') + code),
+        shareDialog(open, mode === 'join' ? 'Invite friends' : 'Share itinerary', location.origin + appPath((mode === 'join' ? '/join/' : '/shared/') + code),
           mode === 'join' ? 'Friends can preview the trip from this link. They’ll need the installed app and a profile to join.' : 'Share this link with a friend so they can view or remix the activity plan. Stay and travel details are omitted.')
       } catch (error) { cloudError(error) }
       return
     }
     const path = mode === 'join' ? '/join/' : '/shared/'
     const url = location.origin + appPath(path + (mode === 'join' ? trip.inviteCode || trip.id : trip.shareCode || trip.id)) + '#' + makeSnapshot(trip, mode === 'view')
-    shareDialog(open, say, mode === 'join' ? 'Invite friends' : 'Share itinerary', url, mode === 'join'
+    shareDialog(open, mode === 'join' ? 'Invite friends' : 'Share itinerary', url, mode === 'join'
       ? 'Friends can preview the trip here. They’ll need the installed app and a profile to respond in demo mode.'
       : 'Friends can view or remix this snapshot. Stay details, travel details, and booking notes are omitted.')
   }
@@ -240,7 +262,7 @@ export default function App() {
   const routeTrip = all.find(trip => trip.id === id)
   const recap = base === 'trip' && (section === 'recap' || section === 'story')
   const story = recap && section === 'story' && !!routeTrip?.photos?.length
-  const active = base === 'plans' || base === 'calendar' ? '/plans' : base === 'world' ? '/world' : base === 'you' ? '/you' : '/'
+  const active = base === 'plans' || base === 'calendar' ? '/plans' : base === 'world' ? '/world' : (base === 'you' || base === 'rewind') ? '/you' : '/'
   const selectedTemplate = templates.find(template => template.id === id)
 
   async function saveTrip(initial: Trip, budget: string) {
@@ -260,7 +282,7 @@ export default function App() {
       saveTrips(current => [...current, trip])
       if (budget) saveBudgets(current => ({ ...current, [trip.id]: budget }))
     }
-    go(trip.status === 'Idea' ? '/saved-ideas' : '/trip/' + trip.id + (trip.items.length ? '/plan' : '')); say(trip.status === 'Idea' ? 'Trip idea saved.' : 'Trip created.')
+    go(trip.status === 'Idea' ? '/saved-ideas' : '/trip/' + trip.id + (trip.items.length ? '/plan' : ''), true); say(trip.status === 'Idea' ? 'Trip idea saved.' : 'Trip created.')
   }
   function remix(trip: Trip) {
     if (cloud && !cloudUser) { open('Sign in to remix', () => <AuthForm />); return }
@@ -286,7 +308,7 @@ export default function App() {
   } else if (!demo && session && cloudState !== 'ready' && base !== 'join' && base !== 'shared') {
     page = <div className="screen"><Header title="Your trips" large />{cloudState === 'loading' ? <p className="muted">Loading your trips…</p> : <button className="primary" onClick={() => { setCloudState('loading'); void refreshCloud(session.user.id).catch(error => { setCloudState('error'); cloudError(error) }) }}>Retry loading trips</button>}</div>
   } else if (base === 'create') {
-    page = <CreateTrip template={create?.template} previous={create?.previous} initialMode={create?.initialMode} person={person} close={() => go(createFrom.current)} save={saveTrip} />
+    page = <CreateTrip template={create?.template} previous={create?.previous} initialMode={create?.initialMode} person={person} close={() => backFrom(createFrom.current)} save={saveTrip} />
   } else if (!base || base === 'saved-ideas') {
     page = <Home trips={demo && response === 'invited' ? visible : all} person={person} photo={profile.photo} ideasOnly={base === 'saved-ideas'} demo={demo} declined={demo ? visible.filter(trip => trip.people.some(member => member.name === 'You' && member.rsvp === 'out')).concat(response === 'out' && !visible.some(trip => trip.id === 'tulum') ? [tulum] : []) : declined} revise={tripId => openRsvp(open, 'Can’t make it', value => setRsvpForTrip(tripId, value))} pending={demo && response === 'invited'} respond={rsvp => { saveResponse(rsvp); say(rsvp === 'in' ? 'You’re in!' : rsvp === 'maybe' ? 'Marked as maybe.' : 'Response saved.') }} go={go} create={() => startCreate()} />
   } else if (base === 'plans' || base === 'calendar') {
@@ -296,7 +318,7 @@ export default function App() {
   } else if (base === 'world' && selectedTemplate) {
     const available = remixItems(selectedTemplate.items)
     const template = { ...selectedTemplate, cover: exploreCover(selectedTemplate, visible) }
-    page = <TemplateScreen template={template} go={go} use={() => startCreate(template, undefined, 'planning')}
+    page = <TemplateScreen template={template} city={profile.city} go={go} use={() => startCreate(template, undefined, 'planning')}
       saveIdea={() => startCreate(template, undefined, 'idea')} suggest={() => open('Add activities to a trip', finish => <form className="form-stack" onSubmit={event => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
@@ -393,31 +415,29 @@ export default function App() {
       }, profileCity: profile.city, share: mode => shareTrip(trip, mode) }
     const route = '/trip/' + trip.id
     if (recap) {
-      page = statusOf(trip) === 'Completed' || trip.photos?.length
-        ? <Recap key={trip.id} trip={trip} story={story && !!trip.photos?.length} go={go} notify={say} next={() => startCreate(undefined, trip)}
+      page = !['Idea', 'Cancelled'].includes(statusOf(trip)) || trip.photos?.length
+        ? <Recap key={trip.id} trip={trip} story={story && !!trip.photos?.length} go={go} back={() => backFrom(story ? route + '/recap' : route)} notify={say} next={() => startCreate(undefined, trip)}
           share={() => void shareTrip(trip, 'view')} remix={() => remix(trip)} />
-        : <div className="screen"><Header title="Trip recap" back={() => go(route)} /><p>Your recap will be ready after the trip.</p></div>
+        : <div className="screen"><Header title="Trip recap" back={() => backFrom(route)} /><p>Your recap will be ready after the trip.</p></div>
     } else if (base === 'activity') {
       const item = trip.items.find(item => item.id === section)
-      const back = () => go(route + '/plan/day/' + (item?.day ?? 0))
-      page = <div className="screen"><Header title={item?.title || 'Activity unavailable'} subtitle={trip.name} back={back} action={item ? <button className="icon-button" aria-label="Share activity" onClick={() => shareDialog(open, say, 'Share activity', location.href)}> <Share2 /></button> : undefined} />
+      const back = () => backFrom(route + '/plan/day/' + Math.max(0, item?.day ?? 0))
+      page = <div className="screen"><Header title={item?.title || 'Activity unavailable'} subtitle={trip.name} back={back} action={item ? <button className="icon-button" aria-label="Share activity" onClick={() => shareDialog(open, 'Share activity', location.href)}> <Share2 /></button> : undefined} />
         {item && <><ActivityScreen {...planner} readOnly={!canEdit && item.day >= 0} item={item} />{(canEdit || item.day < 0) && <button className="text-button" onClick={() => {
           const index = trip.items.indexOf(item)
           updateTrip(trip.id, current => ({ ...current, items: current.items.filter(entry => entry.id !== item.id) })); back(); say('Activity removed.', () => updateTrip(trip.id, current => ({ ...current, items: [...current.items.slice(0, index), item, ...current.items.slice(index)] })))
         }}>Remove activity</button>}</>}
       </div>
+    } else if (section === 'places') {
+      page = <TripPlaces trip={trip} back={() => backFrom(route)} />
     } else if (section && titles[section]) {
-      page = <div className="screen"><Header title={titles[section]} subtitle={trip.name} back={() => go(route + (['dates', 'stay', 'travel'].includes(section) ? '' : '/plan'))} />
+      page = <div className="screen"><Header title={titles[section]} subtitle={trip.name} back={() => backFrom(route + (['dates', 'stay', 'travel'].includes(section) ? '' : '/plan'))} />
         {(section === 'ideas' || section === 'inspo') && <IdeasBoard key={trip.id} {...planner} preferredDay={dayIndex != null && /^\d+$/.test(dayIndex) && Number(dayIndex) < trip.length ? Number(dayIndex) : undefined} />}{section === 'packing' && <Packing {...planner} history={sourceTrips} />}
         {section === 'playlist' && <Playlist {...planner} />}{section === 'photos' && <PhotoBoard {...planner} />}
         {section === 'budget' && <Budget {...props} />}{section === 'today' && <Today {...planner} />}
         {section === 'dates' && <DatesPanel {...props} city={profile.city} />}
-        {section === 'stay' && <StaySummary stay={trip.stayDetails || (trip.stay ? { name: trip.stay } : undefined)} edit={isOrganizer ? () => open('Stay details', close =>
-          <StayForm initial={trip.stayDetails || { name: trip.stay || '' }} save={stay => {
-            updateTrip(trip.id, current => ({ ...current, stay: stay.name || undefined, stayDetails: stay.name ? stay : undefined }))
-            close(); say('Stay saved.')
-          }} />) : undefined} />}
-        {section === 'travel' && <Travel trip={trip} city={profile.city} go={go}
+        {section === 'stay' && <Stays {...planner} canEdit={isOrganizer} />}
+        {section === 'travel' && <Travel {...planner} city={profile.city}
           editEstimate={isOrganizer ? () => open('Flight estimate', close =>
             <SingleInput label="Estimated roundtrip price per person" initial={trip.flightBudget} submitLabel="Save estimate" submit={flightBudget => {
               updateTrip(trip.id, current => ({ ...current, flightBudget })); close(); say('Flight estimate saved.')
@@ -428,8 +448,8 @@ export default function App() {
       const current = section === 'arrivals' || section === 'departures' ? 'people' : section || ''
       const attending = trip.people.filter(member => ['in', 'confirmed'].includes(member.rsvp)).length
       page = <div className="screen trip-screen">
-        <Header title={trip.name} subtitle={statusOf(trip) === 'Idea' ? monthLabel(trip.targetMonth) || 'Saved for later' : dates(trip) + ', ' + (attending) + ' going'} back={() => go('/')}
-          action={<>{trip.icon && <span className="trip-header-emoji"><Emoji value={trip.icon} /></span>}<button className="icon-button" aria-label="Open itinerary map" onClick={() => mapSheet(open, trip)}><Map /></button></>} />
+        <Header title={trip.name} subtitle={statusOf(trip) === 'Idea' ? monthLabel(trip.targetMonth) || 'Saved for later' : dates(trip) + ', ' + (attending) + ' going'} back={() => backFrom(current ? route : '/')}
+          action={<>{trip.icon && <span className="trip-header-emoji"><Emoji value={trip.icon} /></span>}<button className="icon-button" aria-label={current ? 'Open itinerary map' : 'Open trip places'} onClick={() => current ? mapSheet(open, trip) : go(route + '/places')}><Map /></button></>} />
         <div className="trip-tabs" aria-label="Trip navigation">{tabs.map(([label, suffix]) => <button key={label} aria-current={suffix.slice(1) === current ? 'page' : undefined} onClick={() => go(route + suffix)}>{label}</button>)}</div>
         <PlanningAccess mode={trip.planningMode} onChange={isOrganizer ? mode => updateTrip(trip.id, current =>
           current.planningMode === mode ? current : { ...current, planningMode: mode }) : undefined} />

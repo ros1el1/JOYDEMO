@@ -5,7 +5,7 @@ export type Status = 'Confirmed' | 'Planning' | 'Idea' | 'Completed' | 'Happenin
 export type Block = 'Morning' | 'Midday' | 'Afternoon' | 'Evening' | 'Late night'
 export type Person = { id?: string; initials: string; name: string; rsvp: RSVP; city?: string; role?: string }
 export type Activity = {
-  id: string; title: string; day: number; block: Block; time?: string; area?: string; address?: string; price?: string;
+  id: string; title: string; day: number; block: Block; time?: string; area?: string; address?: string; price?: string; bookingUrl?: string; mapsUrl?: string;
   duration?: number; reservation?: 'Resy' | 'OpenTable'; notes?: string; url?: string; provider?: string; kind?: string; votes?: number; liked?: boolean;
   booked?: boolean; confirmation?: string; draft?: boolean; pinId?: string; linkKind?: 'booking' | 'map' | 'reference'; photo?: string; backups?: Omit<Activity, 'backups'>[]; comments?: string[];
 }
@@ -18,14 +18,14 @@ export type Pin = { id: string; title: string; url?: string; photo?: string; sou
 export type Arrival = { id?: string; person: Person; route: string; time: string; status: string; minutes: number; mode?: 'Flight' | 'Car' | 'Train'; date?: string; origin?: string; service?: string; arrivalPoint?: string; departurePoint?: string; companions?: Person[] }
 export type PackingItem = { id?: string; label: string; done: boolean; assigned?: string; personal?: boolean; section?: 'outfits' | 'personal' }
 export type TripPhoto = { id: string; src: string; caption?: string; place?: string }
-export type Stay = { name: string; address?: string; bookingUrl?: string; room?: string; wifi?: string; checkIn?: string }
+export type Stay = { id?: string; name: string; address?: string; bookingUrl?: string; room?: string; wifi?: string; checkIn?: string; checkInDate?: string; checkInTime?: string; checkOutDate?: string; checkOutTime?: string }
 export type PlanningMode = 'collaborate' | 'host'
 export type Trip = {
   id: string; name: string; destination: string; type: string; status: Status; start: string; end: string; length: number;
   cover: string[]; tags: string[]; people: Person[]; items: Activity[]; polls: Poll[]; pins: Pin[]; packing: PackingItem[];
   expenses: { label: string; amount: number; payer: string; split?: Record<string, number> }[]; note?: string; label?: string; icon?: string; dateLabel?: string;
   month?: number; dateShort?: string; arrivals?: Arrival[]; departures?: Arrival[]; playlist?: string; photos?: TripPhoto[]; stay?: string; flightBudget?: string; currency?: string; archived?: boolean;
-  stayDetails?: Stay; targetMonth?: string; planningBy?: string; planningMode?: PlanningMode;
+  stayDetails?: Stay; stays?: Stay[]; targetMonth?: string; planningBy?: string; planningMode?: PlanningMode;
   availability?: Record<string, 'free' | 'maybe' | 'busy'>; inviteCode?: string; shareCode?: string;
 }
 export const uid = () => crypto.randomUUID()
@@ -139,6 +139,31 @@ export const templates: Template[] = [
       item('fb2', 'Visit a Texas Hill Country vineyard', 0, 'Afternoon', { kind: 'Tour', area: 'Texas Wine Trail' }),
       item('fb3', 'Hike Enchanted Rock', 1, 'Morning', { kind: 'Outdoors', address: 'Enchanted Rock State Natural Area, Fredericksburg, TX', notes: 'Check entry passes, trail conditions, and opening hours before you go.' }),
       item('fb4', 'Explore the Pioneer Museum', 1, 'Afternoon', { kind: 'Culture', address: '325 W Main St, Fredericksburg, TX' }),
+    ] },
+  { id: 'catskills', title: 'A Catskills weekend with friends', destination: 'Catskills, New York', cover: coverFor('Catskills', ['Outdoors', 'Wellness', 'Food']).slice(0, 3),
+    length: 3, budget: 'Varies', season: 'May–October', group: 'Friends or a celebration', tags: ['Outdoors', 'Wellness', 'Food'],
+    summary: 'A cabin base, a relaxed group dinner, and afternoons outside in the Hudson Valley.',
+    items: [
+      item('cat1', 'Browse the shops on Tinker Street', 0, 'Afternoon', { area: 'Woodstock, NY', kind: 'Shopping' }),
+      item('cat2', 'Plan a group dinner in Woodstock', 0, 'Evening', { area: 'Woodstock, NY', kind: 'Food' }),
+      item('cat3', 'Visit the Ashokan Rail Trail', 1, 'Morning', { address: 'Ashokan Rail Trail, West Hurley, NY', kind: 'Outdoors' }),
+      item('cat4', 'Stop for breakfast in Phoenicia', 2, 'Morning', { area: 'Phoenicia, NY', kind: 'Food' }),
+    ] },
+  { id: 'newport', title: 'A coastal weekend in Newport', destination: 'Newport, Rhode Island', cover: coverFor('Newport', ['Beach', 'Culture', 'Food']).slice(0, 3),
+    length: 2, budget: 'Varies', season: 'May–September', group: 'Friends, couples, or family', tags: ['Beach', 'Culture', 'Food'],
+    summary: 'Cliff Walk views, a harbor stroll, and a seafood dinner by the water.',
+    items: [
+      item('np1', 'Walk the open section of Cliff Walk', 0, 'Morning', { address: 'Cliff Walk, Newport, RI', kind: 'Outdoors', notes: 'Check for path closures before heading out.' }),
+      item('np2', 'Seafood by the harbor', 0, 'Evening', { area: 'Bowen’s Wharf, Newport', kind: 'Food' }),
+      item('np3', 'Visit the Breakers or Easton’s Beach', 1, 'Morning', { area: 'Newport, RI', kind: 'Sightseeing' }),
+    ] },
+  { id: 'joshua-tree', title: 'Sunsets in Joshua Tree', destination: 'Joshua Tree, California', cover: coverFor('Joshua Tree', ['Outdoors', 'Adventure']).slice(0, 3),
+    length: 3, budget: 'Varies', season: 'March–May or October–November', group: 'Friends, couples, or family', tags: ['Outdoors', 'Adventure', 'Chill'],
+    summary: 'A desert base, big sunset skies, and short walks among the Joshua trees.',
+    items: [
+      item('jt1', 'Visit the Joshua Tree Visitor Center', 0, 'Afternoon', { address: '6554 Park Boulevard, Joshua Tree, CA', kind: 'Sightseeing' }),
+      item('jt2', 'Walk Hidden Valley Nature Trail', 1, 'Morning', { address: 'Hidden Valley Nature Trail, Joshua Tree National Park', kind: 'Outdoors', notes: 'Check park conditions and bring water.' }),
+      item('jt3', 'Watch sunset at Keys View', 1, 'Evening', { address: 'Keys View, Joshua Tree National Park', kind: 'Outdoors' }),
     ] },
   ...recapDestinations.filter(entry => entry.activities.length).map((entry): Template => ({
     id: entry.key, title: 'Two days in ' + entry.place.split(',')[0], destination: entry.place,

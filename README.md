@@ -49,3 +49,11 @@ The Edge Function uses Gemini URL Context for readable public articles, direct v
 On a dated trip, Overview shows forecast days from Open-Meteo starting ten days before travel. Forecasts require an internet connection and a recognizable destination. The supplemental U.S. index comes from GeoNames via cities.json. See [location data attribution](public/location-data-notices.txt).
 
 Rewind uses photos from completed trips with optional photo-level location labels. The sample uses photo tiles recreated from the supplied screenshot. Its six destinations also appear in Explore. Trip covers use bundled generated photos matched to the destination and selected vibes.
+
+### Stay confirmations, places, and travel
+
+The stays page reads confirmation screenshots locally in the browser. Review the extracted check-in, check-out, and address before saving. A trip can have multiple stays. Saved stays, arrivals, and departures appear automatically on its itinerary.
+
+Overview opens a trip-named list of itinerary places. Each opens in Google Maps. Itinerary pages continue to offer ready-to-open routes. Google Maps consumer saved lists are managed inside Google Maps. Activity suggestions use known trip places and the configured Google Places service. The public demo can also query Photon, powered by [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+Explore ranks the itinerary catalog by your search, optional trip vibes, and home city. Drive times are approximate for the displayed departure city, and flight links open a roundtrip search. The app’s published budget estimates are for ground costs where shown.

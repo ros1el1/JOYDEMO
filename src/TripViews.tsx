@@ -3,12 +3,14 @@ import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { ArrowUpRight, CalendarDays, CalendarPlus, Check, ChevronRight, Clipboard, Hotel, Link2, Map, MapPin, Navigation, Plane, Plus, Share, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { coverFor, images, uid, type PackingItem, type Person, type Poll, type RSVP, type Trip } from './data'
 import { Avatar, AvatarStack, Badge, Cover, External, Header, calendarUrl, dates, dayName, googleSearch, statusOf, timeLabel } from './ui'
-import { addDateOption, TripForm } from './Logistics'
+import { addDateOption, openTravel, TripForm } from './Logistics'
 import { TripWeather } from './TripWeather'
+import { itineraryStops, placeHref } from './itineraryStops'
+import { tripStays } from './stayDetails'
 import { editTransport, TransportList } from './Transport'
 import { isDatePoll, isOpenPoll, isTemplatePoll, monthLabel, setTripDates } from './tripDetails'
 import { starterItinerary, budgetSummary, highestEstimate, money, packingSection, packingSuggestions } from './planning'
-import { PollCard, cast, mapSheet, patchPoll, planB, SingleInput, suggestOption, type OpenSheet, type PlannerProps } from './Planner'
+import { PollCard, cast, patchPoll, planB, SingleInput, suggestOption, type OpenSheet, type PlannerProps } from './Planner'
 
 export type TripProps = PlannerProps & {
   share: (mode: 'join' | 'view') => Promise<void>; isOrganizer: boolean; isInitiator: boolean;
@@ -22,6 +24,7 @@ export function openRsvp(open: OpenSheet, attendance: string, setRsvp: (status: 
 }
 export function Overview({ trip, change, open, notify, go, share, isOrganizer, budget, setRsvp }: TripProps) {
   const status = statusOf(trip)
+  const stays = tripStays(trip)
   const route = '/trip/' + trip.id
   const response = trip.people.find(member => member.name === 'You')?.rsvp
   const attendance = response === 'out' ? 'Can’t make it' : response === 'maybe' ? 'Tentative' : response === 'confirmed' || response === 'in' ? 'Going' : ''
@@ -56,12 +59,13 @@ export function Overview({ trip, change, open, notify, go, share, isOrganizer, b
         <div className="row-between rule"><span>Destination</span><strong>{trip.destination || 'Still open'}</strong></div>
         {[
           ['Dates', '/dates', trip.start ? dates(trip) : trip.polls.some(poll => isDatePoll(poll) && isOpenPoll(poll)) ? 'Vote on date ranges' : 'Pick dates together', CalendarDays],
-          ['Stay', '/stay', trip.stayDetails?.name || trip.stay || 'Add a place to stay', Hotel],
+          ['Stay', '/stay', stays.length > 1 ? stays.length + ' stays' : stays[0]?.name || 'Add a place to stay', Hotel],
           ['Travel', '/travel', trip.arrivals?.length || trip.departures?.length ? 'See arrivals and departures' : 'Compare flights and plan transport', Plane],
         ].map(([label, path, value, Icon]) => {
           const SectionIcon = Icon as typeof CalendarDays
           return <button className="logistics-row" key={String(label)} onClick={() => go(route + path)}><SectionIcon size={18} /><span><strong>{String(label)}</strong><small>{String(value)}</small></span><ChevronRight size={18} /></button>
         })}
+        <button className="btn-outline left" onClick={() => openTravel(open, trip, change, notify)}><Plane size={17} /> Add travel</button>
         {isOrganizer && <button className="text-button left" onClick={edit}><SlidersHorizontal size={17} /> Edit trip details</button>}
       </section>
       {trip.polls.some(poll => isOpenPoll(poll) && !isTemplatePoll(poll)) && <button className="card list-link" onClick={() => go(route + '/votes')}><Check size={19} /><span><strong>Open votes</strong><small>Help make a decision</small></span><ChevronRight size={19} /></button>}
@@ -69,8 +73,8 @@ export function Overview({ trip, change, open, notify, go, share, isOrganizer, b
     {trip.note && <div className="card compact stack"><h3>Description</h3><p>{trip.note}</p></div>}
     {status !== 'Idea' && <div className="button-row">
       <External href={calendarUrl(trip)}><CalendarPlus size={17} /> Google Calendar</External>
-      <button className="btn-outline" onClick={() => mapSheet(open, trip, undefined, true)}><Map size={17} /> Google Maps</button>
-      <button className="btn-outline" disabled={status !== 'Completed' && !trip.photos?.length} onClick={() => go(route + '/recap')}>View recap</button>
+      <button className="btn-outline" onClick={() => go(route + '/places')}><Map size={17} /> Google Maps</button>
+      <button className="btn-outline" disabled={status === 'Cancelled' && !trip.photos?.length} onClick={() => go(route + '/recap')}>View recap</button>
       {isOrganizer && <button className="btn-outline" onClick={() => void share('view')}><Link2 size={16} /> Share itinerary</button>}
       {isOrganizer && trip.shareCode && <button className="text-button" onClick={() => { change(current => ({ ...current, shareCode: undefined })); notify('Read-only link turned off.') }}>Turn off itinerary link</button>}
     </div>}
@@ -214,10 +218,10 @@ export function Budget({ trip, change, open, notify, budget, saveBudget, budgetB
 }
 export function Today({ trip, change, open, notify, go, canEdit = true }: PlannerProps) {
   const day = trip.start ? Math.max(0, Math.min(trip.length - 1, differenceInCalendarDays(new Date(), parseISO(trip.start)))) : 0
-  const items = trip.items.filter(item => item.day === day)
+  const items = itineraryStops(trip).filter(item => item.day === day)
   const next = items.find(item => !item.time || item.time >= format(new Date(), 'HH:mm')) || items[0]
-  return <div className="stack"><div className="sage-card compact stack"><h3>{dayName(trip, day)} · Next up</h3>{next ? <><strong>{next.title}</strong><External href={googleSearch(next.address || next.title + ', ' + trip.destination)}><Navigation size={17} /> Directions</External></> : <p>No activities planned for this day.</p>}</div>
-    {items.map(item => <div className="card compact stack" key={item.id}><strong>{item.title}</strong><small>{timeLabel(item.time) || item.block} · {item.area || trip.destination}</small><div className="button-row"><button className="btn-outline" onClick={() => go('/activity/' + trip.id + '/' + item.id)}>Details</button>{canEdit && <button className="btn-outline" onClick={() => planB(open, item, change, notify, trip.destination)}>Something changed?</button>}</div></div>)}
+  return <div className="stack"><div className="sage-card compact stack"><h3>{dayName(trip, day)} · Next up</h3>{next ? <><strong>{next.title}</strong><External href={placeHref(next, trip.destination)}><Navigation size={17} /> Directions</External></> : <p>No activities planned for this day.</p>}</div>
+    {items.map(item => <div className="card compact stack" key={item.id}><strong>{item.title}</strong><small>{timeLabel(item.time) || item.block} · {item.area || trip.destination}</small><div className="button-row"><button className="btn-outline" onClick={() => go(item.source ? '/trip/' + trip.id + '/' + item.source : '/activity/' + trip.id + '/' + item.id)}>Details</button>{canEdit && !item.source && <button className="btn-outline" onClick={() => planB(open, item, change, notify, trip.destination)}>Something changed?</button>}</div></div>)}
     <External href={trip.destination ? 'https://www.google.com/search?q=' + encodeURIComponent(trip.destination + ' weather') : undefined}>Local forecast <ArrowUpRight size={15} /></External>
   </div>
 }

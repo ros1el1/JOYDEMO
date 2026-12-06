@@ -5,71 +5,86 @@ import { coverFor, uid, type Poll, type Stay, type Trip } from './data'
 import { LocationField } from './LocationField'
 import { budgetSummary, money } from './planning'
 import { PollCard, cast, patchPoll, type ChangeTrip, type Notify, type OpenSheet } from './Planner'
-import { fieldFromText, ReadConfirmation } from './ocr'
+import { ReadConfirmation } from './ocr'
+import { readStayConfirmation, stayDateTime, tripStays, writeStays } from './stayDetails'
+import { editTransport } from './Transport'
 import { addRange, isDatePoll, isOpenPoll, monthLabel, monthWeekends, selectedDates, setTripDates } from './tripDetails'
 import { Cover, External, dates, flights, googleSearch, readPhoto, safeUrl } from './ui'
 
-const bookingValue = (text: string, label: string) => fieldFromText(text, new RegExp('^(?:' + label + ')(?:\\s*[:–—-]\\s*|\\s*$)', 'i'))
-
-export function StayForm({ initial, save }: { initial: Stay; save: (stay: Stay) => void }) {
+function StayForm({ initial, trip, save }: { initial: Stay; trip: Trip; save: (stay: Stay) => void }) {
   const [details, setDetails] = useState(initial)
-  const [expanded, setExpanded] = useState(!!(initial.address || initial.bookingUrl || initial.room || initial.wifi || initial.checkIn))
   const [error, setError] = useState('')
-  function parse(text: string) {
-    setExpanded(true)
-    setDetails(current => ({
-      ...current,
-      name: bookingValue(text, 'hotel(?: name)?|property(?: name)?|accommodation') || current.name,
-      address: bookingValue(text, 'address|property address') || current.address,
-      room: bookingValue(text, 'room(?: number)?|unit') || current.room,
-      wifi: bookingValue(text, 'wi[ -]?fi(?: password)?') || current.wifi,
-      checkIn: bookingValue(text, 'check[ -]?in') || current.checkIn,
-    }))
-  }
   function field(key: keyof Stay, value: string) {
     setDetails(current => ({ ...current, [key]: value }))
-  }
-  function fillFromLink() {
-    const url = safeUrl(details.bookingUrl)
-    if (!url) { setError('Enter a valid booking link first.'); return }
-    const token = new URL(url).pathname.split('/').filter(Boolean).reverse().find(part => /^[\p{L}0-9]+(?:[-_][\p{L}0-9]+)+[\p{L}0-9.]*$/u.test(part))
-    if (!token) { setError('Add the stay name from the booking page.'); return }
-    field('name', token.replace(/\.(?:html?|aspx)$/i, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()))
-    setError('')
   }
   return <form className="form-stack" onSubmit={event => {
     event.preventDefault()
     const bookingUrl = safeUrl(details.bookingUrl)
     if (details.bookingUrl && !bookingUrl) { setError('Enter a valid booking link.'); return }
-    if (!details.name.trim() && [details.address, bookingUrl, details.room, details.wifi, details.checkIn].some(Boolean)) { setError('Add the stay name so friends know where these details apply.'); return }
-    save({ ...details, name: details.name.trim(), bookingUrl })
+    if (!details.name.trim()) { setError('Enter the stay name.'); return }
+    if (details.checkInDate && details.checkOutDate && (details.checkOutDate < details.checkInDate ||
+      details.checkOutDate === details.checkInDate && details.checkInTime && details.checkOutTime && details.checkOutTime <= details.checkInTime)) {
+      setError('Check-out must be after check-in.'); return
+    }
+    save({ ...details, name: details.name.trim(), address: details.address?.trim(), bookingUrl })
   }}>
-    <label>Stay name<input value={details.name} onChange={event => field('name', event.target.value)} maxLength={120} placeholder="Hotel, Airbnb, or a friend’s place" /></label>
-    <button type="button" className="btn-outline left" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Hide extra details' : 'Add booking details'}</button>
-    {expanded && <fieldset className="trip-form-group">
-      <label>Booking link<input type="url" value={details.bookingUrl || ''} maxLength={1000} onChange={event => field('bookingUrl', event.target.value)} placeholder="https://…" /></label>
-      <button className="text-button left" type="button" onClick={fillFromLink}>Fill name from link</button>
-      <ReadConfirmation onRead={parse} />
-      <label>Address<input value={details.address || ''} onChange={event => field('address', event.target.value)} maxLength={200} /></label>
-      <div className="form-grid"><label>Room or unit<input value={details.room || ''} onChange={event => field('room', event.target.value)} maxLength={40} /></label><label>Check-in<input value={details.checkIn || ''} onChange={event => field('checkIn', event.target.value)} maxLength={100} /></label></div>
-      <label>Wi‑Fi password<input value={details.wifi || ''} onChange={event => field('wifi', event.target.value)} maxLength={100} /></label>
-    </fieldset>}
+    <label>Stay name<input required value={details.name} onChange={event => field('name', event.target.value)} maxLength={120} placeholder="Hotel, Airbnb, or a friend’s place" /></label>
+    <ReadConfirmation onRead={text => {
+      const fields = readStayConfirmation(text, trip.start, trip.end)
+      setDetails(current => ({ ...current, ...fields }))
+      setError('')
+      return !!Object.keys(fields).length
+    }} />
+    <label>Address<input value={details.address || ''} onChange={event => field('address', event.target.value)} maxLength={200} /></label>
+    <div className="form-grid"><label>Check-in date<input type="date" value={details.checkInDate || ''} onChange={event => field('checkInDate', event.target.value)} /></label>
+      <label>Check-in time<input type="time" value={details.checkInTime || ''} onChange={event => field('checkInTime', event.target.value)} /></label></div>
+    <div className="form-grid"><label>Check-out date<input type="date" min={details.checkInDate || undefined} value={details.checkOutDate || ''} onChange={event => field('checkOutDate', event.target.value)} /></label>
+      <label>Check-out time<input type="time" value={details.checkOutTime || ''} onChange={event => field('checkOutTime', event.target.value)} /></label></div>
+    {details.checkIn && !details.checkInTime && <label>Check-in note<input value={details.checkIn} onChange={event => field('checkIn', event.target.value)} maxLength={100} /></label>}
+    <label>Booking link<input type="url" value={details.bookingUrl || ''} maxLength={1000} onChange={event => field('bookingUrl', event.target.value)} placeholder="https://…" /></label>
+    <label>Room or unit<input value={details.room || ''} onChange={event => field('room', event.target.value)} maxLength={40} /></label>
+    <label>Wi-Fi password<input value={details.wifi || ''} onChange={event => field('wifi', event.target.value)} maxLength={100} /></label>
     <small>Stay details are visible to trip members.</small>
     {error && <p role="alert" className="form-error">{error}</p>}
     <button className="primary">Save stay</button>
   </form>
 }
 
-export function StaySummary({ stay, edit }: { stay?: Stay; edit?: () => void }) {
+export function Stays({ trip, change, open, notify, canEdit }: { trip: Trip; change: ChangeTrip; open: OpenSheet; notify: Notify; canEdit: boolean }) {
+  const stays = tripStays(trip)
+  function edit(stay?: Stay) {
+    open(stay ? 'Edit stay' : 'Add a stay', close => <StayForm initial={stay || { name: '' }} trip={trip} save={details => {
+      const next = { ...details, id: details.id || uid() }
+      change(current => {
+        const existing = tripStays(current)
+        return writeStays(current, stay ? existing.map(entry => entry.id === stay.id ? next : entry) : [...existing, next])
+      })
+      close(); notify('Stay saved.')
+    }} />)
+  }
   return <div className="stack">
-    {stay?.name ? <div className="card compact stack"><h3>{stay.name}</h3>
-      {stay.address && <External href={googleSearch(stay.address)}><MapPin size={17} /> {stay.address}</External>}
-      {stay.checkIn && <p>Check-in · {stay.checkIn}</p>}
-      {stay.room && <p>Room or unit · {stay.room}</p>}
-      {stay.wifi && <details><summary>Wi‑Fi password</summary><p>{stay.wifi}</p></details>}
-      {stay.bookingUrl && <External href={safeUrl(stay.bookingUrl)}>Open booking <ArrowUpRight size={17} /></External>}
-    </div> : <p className="muted">No stay has been added yet.</p>}
-    {edit && <button className="btn-outline left" onClick={edit}><Hotel size={17} /> {stay?.name ? 'Edit stay' : 'Add stay'}</button>}
+    {!stays.length && <p className="muted">No stays have been added yet.</p>}
+    {stays.map(stay => {
+      const checkIn = stayDateTime(stay.checkInDate, stay.checkInTime, stay.checkIn)
+      const checkOut = stayDateTime(stay.checkOutDate, stay.checkOutTime)
+      return <section className="card compact stack" key={stay.id}><h3>{stay.name}</h3>
+        {stay.address && <External href={googleSearch(stay.address)}><MapPin size={17} /> {stay.address}</External>}
+        {checkIn && <p><strong>Check-in</strong> · {checkIn}</p>}
+        {checkOut && <p><strong>Check-out</strong> · {checkOut}</p>}
+        {stay.room && <p>Room or unit · {stay.room}</p>}
+        {stay.wifi && <details><summary>Wi-Fi password</summary><p>{stay.wifi}</p></details>}
+        {stay.bookingUrl && <External href={safeUrl(stay.bookingUrl)}><ArrowUpRight size={17} /> Open booking</External>}
+        {canEdit && <div className="button-row"><button className="btn-outline" onClick={() => edit(stay)}>Edit stay</button>
+          <button className="text-button" onClick={() => {
+            change(current => writeStays(current, tripStays(current).filter(entry => entry.id !== stay.id)))
+            notify('Stay removed.', () => change(current => {
+              const existing = tripStays(current)
+              return existing.some(entry => entry.id === stay.id) ? current : writeStays(current, [...existing, stay])
+            }))
+          }}>Remove stay</button></div>}
+      </section>
+    })}
+    {canEdit && <button className="primary left" onClick={() => edit()}><Hotel size={17} /> {stays.length ? 'Add another stay' : 'Add stay'}</button>}
   </div>
 }
 
@@ -91,10 +106,8 @@ export function TripForm({ trip, save, editStay }: { trip: Trip; editStay?: () =
     const place = destination.trim()
     save(current => {
       const length = start ? (end ? differenceInCalendarDays(parseISO(end), parseISO(start)) + 1 : current.length) : current.length
-      const stay = get('stay')
       return { ...current, name, destination: place, cover, start, end: end || (start && format(addDays(parseISO(start), length - 1), 'yyyy-MM-dd')),
         length, dateLabel: undefined, dateShort: undefined, month: undefined, note: get('note'),
-        stay: stay || undefined, stayDetails: stay ? { ...current.stayDetails, name: stay } : undefined,
         targetMonth: month || undefined, planningBy: month ? format(subMonths(parseISO(month + '-01'), 2), 'yyyy-MM') : undefined,
         planningMode: get('planningMode') === (trip.planningMode || 'collaborate') ? current.planningMode
           : get('planningMode') === 'host' ? 'host' : 'collaborate',
@@ -109,8 +122,7 @@ export function TripForm({ trip, save, editStay }: { trip: Trip; editStay?: () =
     }} />
     {trip.status === 'Idea' ? <label>Target month (optional)<input type="month" value={month} onChange={event => setMonth(event.target.value)} /></label> :
       <div className="form-grid"><label>Start date<input type="date" value={start} onChange={event => setStart(event.target.value)} /></label><label>End date<input type="date" value={end} min={start || undefined} onChange={event => setEnd(event.target.value)} /></label></div>}
-    {trip.status !== 'Idea' && <><label>Stay name<input name="stay" defaultValue={trip.stayDetails?.name || trip.stay} maxLength={120} /></label>
-      {editStay && <button type="button" className="text-button left" onClick={editStay}>Open stay booking details</button>}</>}
+    {trip.status !== 'Idea' && editStay && <button type="button" className="text-button left" onClick={editStay}>Open stay booking details</button>}
     <label>Description<textarea name="note" defaultValue={trip.note} maxLength={600} /></label>
     <label>Planning access<select name="planningMode" defaultValue={trip.planningMode || 'collaborate'}><option value="collaborate">Collaborate · Everyone can edit</option><option value="host">Host · Guests can vote and propose ideas</option></select></label>
     <Cover photos={cover} small />
@@ -233,22 +245,29 @@ export function FlightSearch({ trip, city, go, preferVotes }: { trip: Trip; city
   </div>
 }
 
-export function Travel({ trip, city, go, editEstimate }: {
-  trip: Trip; city: string; go: (path: string) => void; editEstimate?: () => void
+export function openTravel(open: OpenSheet, trip: Trip, change: ChangeTrip, notify: Notify) {
+  open('Add travel', () => <div className="stack">
+    <button className="primary" onClick={() => editTransport(open, trip, change, notify, 'arrivals')}>Add arrival</button>
+    <button className="btn-outline" onClick={() => editTransport(open, trip, change, notify, 'departures')}>Add departure</button>
+  </div>)
+}
+
+export function Travel({ trip, city, go, editEstimate, change, open, notify }: {
+  trip: Trip; city: string; go: (path: string) => void; editEstimate?: () => void; change: ChangeTrip; open: OpenSheet; notify: Notify
 }) {
   const estimate = budgetSummary(trip).flights
   return <div className="stack">
+    <section className="card compact stack">
+      <h3>Group transport</h3>
+      <button className="primary left" onClick={() => openTravel(open, trip, change, notify)}>Add travel</button>
+      <button className="btn-outline left" onClick={() => go('/trip/' + trip.id + '/people')}>See all arrivals and departures</button>
+    </section>
     <section className="card compact stack">
       <h3>Compare flights</h3>
       {city && <p>Roundtrip from {city}{trip.destination ? ' to ' + trip.destination : ''}</p>}
       {trip.flightBudget && <p>Planning estimate · <strong>{trip.flightBudget}</strong>{estimate !== undefined && <small>Budget uses up to {money(estimate, trip.currency)} per person.</small>}</p>}
       <FlightSearch trip={trip} city={city} go={go} />
       {editEstimate && <button className="text-button left" onClick={editEstimate}>{trip.flightBudget ? 'Edit flight estimate' : 'Save an estimate from Google Flights'}</button>}
-    </section>
-    <section className="card compact stack">
-      <h3>Group transport</h3>
-      <p className="muted">Compare arrivals and departures or add transport for yourself and your travel companions.</p>
-      <button className="btn-outline left" onClick={() => go('/trip/' + trip.id + '/people')}>See arrivals and departures</button>
     </section>
   </div>
 }

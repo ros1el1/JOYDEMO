@@ -53,7 +53,7 @@ export function CreateTrip({ template, previous, initialMode, person, close, sav
         start: idea ? '' : start, end: idea ? '' : end || (start && format(addDays(parseISO(start), tripLength - 1), 'yyyy-MM-dd')),
         length: tripLength, targetMonth: idea ? targetMonth : undefined,
         planningBy: idea && targetMonth ? format(subMonths(parseISO(targetMonth + '-01'), 2), 'yyyy-MM') : undefined,
-        planningMode, currency, tags, cover, note: template?.notes, icon: visual === 'icon' ? icon || undefined : undefined, people: [person], items,
+        planningMode, currency, tags, cover, note: template?.notes, icon: icon || undefined, people: [person], items,
       }, idea ? '' : budget)
     } finally { setFiling(false) }
   }

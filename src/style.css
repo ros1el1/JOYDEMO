@@ -490,3 +490,17 @@ input[type="file"] {font-size:13px}
 .link-recommendations li span {min-width:0;overflow-wrap:anywhere}
 
 .recap-destination {max-width:54%;text-overflow:ellipsis}
+
+.explore-filters summary {font-weight:750;cursor:pointer}
+.explore-filters .chips {margin-top:10px}
+
+.map-controls .icon-button {min-height:32px;width:32px}
+.map-scroll {max-height:230px;overflow:auto;overscroll-behavior:contain}
+.map-scroll:focus-visible {outline-offset:0}
+
+.travel-stamps {background:#f7efe1}
+.travel-stamps figure img {outline:2px dotted #ae8461;outline-offset:3px;border-radius:10px}
+.flight-seats {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.flight-seat {display:grid;justify-items:center;text-align:center;gap:4px;background:var(--sage-soft);padding:8px;border-radius:12px}
+
+.recap-modes {flex-wrap:wrap}
