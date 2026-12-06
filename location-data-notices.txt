@@ -34,3 +34,6 @@ The supplemental U.S. place index derives from cities.json 1.1.67 and the
 GeoNames Gazetteer (https://www.geonames.org), under CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/). The index retains place names,
 state, and rounded coordinates, with duplicate city and state pairs removed.
+
+The airport map index uses the latitude and longitude fields from the listed
+airport-data-js release, rounded to four decimal places.
