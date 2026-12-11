@@ -3,7 +3,7 @@ import { hillCountry, recapDestinations, travelCovers } from './travelPhotos'
 export type RSVP = 'confirmed' | 'in' | 'maybe' | 'invited' | 'out'
 export type Status = 'Confirmed' | 'Planning' | 'Idea' | 'Completed' | 'Happening' | 'Cancelled'
 export type Block = 'Morning' | 'Midday' | 'Afternoon' | 'Evening' | 'Late night'
-export type Person = { id?: string; initials: string; name: string; rsvp: RSVP; city?: string; role?: string }
+export type Person = { id?: string; initials: string; name: string; rsvp: RSVP; city?: string; role?: string; styles?: string[]; instagram?: string; photo?: string; timezone?: string; tripCount?: number; connections?: number }
 export type Activity = {
   id: string; title: string; day: number; block: Block; time?: string; area?: string; address?: string; price?: string; bookingUrl?: string; mapsUrl?: string;
   duration?: number; reservation?: 'Resy' | 'OpenTable'; notes?: string; url?: string; provider?: string; kind?: string; votes?: number; liked?: boolean;
@@ -13,11 +13,11 @@ export type Poll = {
   id: string; question: string; deadline: string; options: { label: string; detail?: string; votes: number; start?: string; end?: string }[];
   kind?: 'dates' | 'activity'; day?: number; time?: string; choice?: number; closed?: boolean; winner?: number; multiple?: boolean; anonymous?: boolean; reveal?: boolean; choices?: number[];
 }
-export type LinkRecommendation = { title: string; address?: string; kind?: string; block?: Block; context?: string }
+export type LinkRecommendation = { title: string; address?: string; kind?: string; block?: Block; context?: string; price?: string; duration?: number }
 export type Pin = { id: string; title: string; url?: string; photo?: string; source: string; category?: 'inspo' | 'address' | 'link' | 'itinerary'; address?: string; note?: string; extracted?: LinkRecommendation[] }
 export type Arrival = { id?: string; person: Person; route: string; time: string; status: string; minutes: number; mode?: 'Flight' | 'Car' | 'Train'; date?: string; origin?: string; service?: string; arrivalPoint?: string; departurePoint?: string; companions?: Person[] }
 export type PackingItem = { id?: string; label: string; done: boolean; assigned?: string; personal?: boolean; section?: 'outfits' | 'personal' }
-export type TripPhoto = { id: string; src: string; caption?: string; place?: string }
+export type TripPhoto = { id: string; src: string; caption?: string; place?: string; category?: string; owner?: string }
 export type Stay = { id?: string; name: string; address?: string; bookingUrl?: string; room?: string; wifi?: string; checkIn?: string; checkInDate?: string; checkInTime?: string; checkOutDate?: string; checkOutTime?: string }
 export type PlanningMode = 'collaborate' | 'host'
 export type Trip = {
@@ -29,7 +29,7 @@ export type Trip = {
   availability?: Record<string, 'free' | 'maybe' | 'busy'>; inviteCode?: string; shareCode?: string;
 }
 export const uid = () => crypto.randomUUID()
-export const profileDefault = { name: 'Joie Li', city: 'New York', since: '2023', styles: ['Early bird', 'Planner', 'Packed days', 'Adventure', 'Food'], dietary: '', accessibility: '', quiet: '', photo: '', birthday: '', bio: '' }
+export const profileDefault = { name: 'Joie Li', city: 'New York', since: '2023', styles: ['Early bird', 'Planner', 'Packed days', 'Adventure', 'Food'], dietary: '', accessibility: '', quiet: '', photo: '', birthday: '', bio: '', instagram: '', timezone: '', shareTravelProfile: false }
 export const me: Person = { initials: 'JL', name: 'You', city: 'New York', rsvp: 'confirmed', role: 'Organizer' }
 const jess: Person = { initials: 'JR', name: 'Jessica R.', rsvp: 'confirmed', city: 'New York' }
 const ana: Person = { initials: 'AK', name: 'Ana K.', rsvp: 'confirmed', city: 'Denver' }

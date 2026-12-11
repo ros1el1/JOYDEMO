@@ -245,13 +245,18 @@ export function FlightSearch({ trip, city, go, preferVotes }: { trip: Trip; city
   </div>
 }
 
-export function openTravel(open: OpenSheet, trip: Trip, change: ChangeTrip, notify: Notify) {
-  open('Add travel', () => <div className="stack">
-    <button className="primary" onClick={() => editTransport(open, trip, change, notify, 'arrivals')}>Add arrival</button>
-    <button className="btn-outline" onClick={() => editTransport(open, trip, change, notify, 'departures')}>Add departure</button>
-  </div>)
+export function openTravel(open: OpenSheet, trip: Trip, change: ChangeTrip, notify: Notify, manageOthers = false) {
+  const self = trip.people.find(person => person.name === 'You')
+  function choose(other: boolean) {
+    open(other ? 'Add travel details for others' : 'Add your travel details', () => <div className="stack">
+      <button className="primary" onClick={() => editTransport(open, trip, change, notify, 'arrivals', undefined, other ? undefined : self, other)}>Add arrival</button>
+      <button className="btn-outline" onClick={() => editTransport(open, trip, change, notify, 'departures', undefined, other ? undefined : self, other)}>Add departure</button>
+    </div>)
+  }
+  if (!manageOthers) { choose(false); return }
+  open('Travel details', () => <div className="stack"><button className="primary" onClick={() => choose(false)}>Your travel details</button>
+    <button className="btn-outline" onClick={() => choose(true)}>Add travel details for others</button></div>)
 }
-
 export function Travel({ trip, city, go, editEstimate, change, open, notify }: {
   trip: Trip; city: string; go: (path: string) => void; editEstimate?: () => void; change: ChangeTrip; open: OpenSheet; notify: Notify
 }) {
@@ -259,7 +264,7 @@ export function Travel({ trip, city, go, editEstimate, change, open, notify }: {
   return <div className="stack">
     <section className="card compact stack">
       <h3>Group transport</h3>
-      <button className="primary left" onClick={() => openTravel(open, trip, change, notify)}>Add travel</button>
+      <button className="primary left" onClick={() => openTravel(open, trip, change, notify, !!editEstimate)}>Add travel</button>
       <button className="btn-outline left" onClick={() => go('/trip/' + trip.id + '/people')}>See all arrivals and departures</button>
     </section>
     <section className="card compact stack">

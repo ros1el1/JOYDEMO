@@ -7,8 +7,8 @@ import { Emoji, emojiOptions } from './Emoji'
 import { remixItems } from './tripDetails'
 import { LocationField } from './LocationField'
 
-export function CreateTrip({ template, previous, initialMode, person, close, save }: {
-  template?: Template; previous?: Trip; initialMode?: 'idea' | 'planning'; person: Person; close: () => void; save: (trip: Trip, budget: string) => Promise<void>
+export function CreateTrip({ template, previous, initialMode, person, close, save, join }: {
+  template?: Template; previous?: Trip; initialMode?: 'idea' | 'planning'; person: Person; close: () => void; join?: () => void; save: (trip: Trip, budget: string) => Promise<void>
 }) {
   const [mode, setMode] = useState(initialMode)
   const [step, setStep] = useState(0)
@@ -70,6 +70,7 @@ export function CreateTrip({ template, previous, initialMode, person, close, sav
     <h1>{previous ? 'Where next?' : 'Start something new'}</h1>
     <button className="card compact list-link" onClick={() => setMode('idea')}><span className="icon-tile"><Bookmark /></span><span><strong>Save for later</strong><small>Keep a destination or trip idea for the future.</small></span><ArrowRight size={18} /></button>
     <button className="card compact list-link" onClick={() => setMode('planning')}><span className="icon-tile"><CalendarDays /></span><span><strong>Start planning</strong><small>Pick dates, invite friends, and build an itinerary.</small></span><ArrowRight size={18} /></button>
+    {join && <button className="card compact list-link" onClick={join}><span className="icon-tile"><ArrowRight /></span><span><strong>Join a trip</strong><small>Paste an invitation link.</small></span></button>}
   </div>
 
   const steps = idea ? ['Trip basics', 'Trip look'] : ['Trip basics', 'Trip look', 'Dates and budget']

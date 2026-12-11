@@ -504,3 +504,19 @@ input[type="file"] {font-size:13px}
 .flight-seat {display:grid;justify-items:center;text-align:center;gap:4px;background:var(--sage-soft);padding:8px;border-radius:12px}
 
 .recap-modes {flex-wrap:wrap}
+
+.timeline-stop {display:grid;grid-template-columns:minmax(64px,auto) 1fr;gap:8px;align-items:start}
+.timeline-stop time {font-size:.78rem;color:var(--muted);line-height:2.6}
+.compact-icon {width:32px;min-height:34px}
+.alternate-action {color:var(--muted)}
+
+.avatar img {width:100%;height:100%;border-radius:inherit;object-fit:cover}
+.travel-friends button {display:flex;align-items:center;gap:7px;text-align:left}
+
+.rewind-controls {flex-wrap:wrap;gap:8px}
+.rewind-slide .map-card {padding:10px}
+.recap-place {display:flex;align-items:center;gap:7px}
+.recap-place svg {color:var(--rose)}
+.flight-cabin {display:grid;gap:14px;justify-items:center;padding:25px 12px;background:#dce6db;border:1px solid #9bae9f;border-radius:60px 60px 24px 24px}
+.flight-cabin .flight-seats {width:100%;gap:9px 20px}
+.flight-cabin .flight-seat {background:#fff;border:1px solid #c6d4c7}

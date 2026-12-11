@@ -24,19 +24,19 @@ function saveTransport(entries: Arrival[], incoming: Arrival, previous?: Arrival
   }), incoming]
 }
 
-export function editTransport(open: OpenSheet, trip: Trip, change: ChangeTrip, notify: Notify, direction: TransportDirection, initial?: Arrival, traveler?: Person) {
+export function editTransport(open: OpenSheet, trip: Trip, change: ChangeTrip, notify: Notify, direction: TransportDirection, initial?: Arrival, traveler?: Person, forOthers = false) {
   const existing = initial || (traveler ? trip[direction]?.find(entry => travelingWith(entry).some(person => travelerKey(person) === travelerKey(traveler))) : undefined)
-  open((existing ? 'Edit ' : 'Add ') + single[direction], close => <TransportForm trip={trip} direction={direction} initial={existing} traveler={traveler} save={entry => {
+  open((existing ? 'Edit ' : 'Add ') + single[direction], close => <TransportForm trip={trip} direction={direction} initial={existing} traveler={traveler} forOthers={forOthers} save={entry => {
     change(current => ({ ...current, [direction]: saveTransport(current[direction] || [], entry, existing) }))
     close(); notify(heading[direction].slice(0, -1) + ' saved.')
   }} />)
 }
 
-function TransportForm({ trip, initial, traveler, direction, save }: { trip: Trip; initial?: Arrival; traveler?: Person; direction: TransportDirection; save: (entry: Arrival) => void }) {
+function TransportForm({ trip, initial, traveler, direction, forOthers, save }: { trip: Trip; initial?: Arrival; traveler?: Person; direction: TransportDirection; forOthers: boolean; save: (entry: Arrival) => void }) {
   const travelers = trip.people.filter(person => person.rsvp !== 'out')
   const self = travelers.find(person => person.name === 'You')
   const [selected, setSelected] = useState(initial ? travelingWith(initial).map(travelerKey)
-    : traveler ? [travelerKey(traveler)] : self ? [travelerKey(self)] : [])
+    : traveler ? [travelerKey(traveler)] : self && !forOthers ? [travelerKey(self)] : [])
   const [mode, setMode] = useState<NonNullable<Arrival['mode']>>(initial?.mode || (initial?.status === 'By car' ? 'Car' : 'Flight'))
   const [from, setFrom] = useState(initial?.departurePoint || initial?.origin || (direction === 'arrivals' ? (traveler || self)?.city || '' : trip.destination))
   const [to, setTo] = useState(initial?.arrivalPoint || (direction === 'arrivals' ? trip.destination : (traveler || self)?.city || ''))
@@ -130,8 +130,7 @@ export function TransportList({ trip, direction, open, notify, change }: { trip:
   }).sort((a, b) => b.people.length - a.people.length)
   const ride = rides[0]
   return <section className="stack" id={'trip-' + direction}>
-    <div className="row-between"><h2 className="interface-title">{heading[direction]}</h2>
-      <button className="text-button" onClick={() => editTransport(open, trip, change, notify, direction)}><Plus size={17} /> Add {single[direction]}</button></div>
+    <h2 className="interface-title">{heading[direction]}</h2>
     {ride && <div className="sage-card compact stack">
       <p>{ride.people.map(person => person.name).join(', ')} {direction === 'arrivals' ? 'arrive at' : 'leave from'} {ride.code} around {ride.time}.</p>
       <button className="btn-outline left" onClick={() => open('Share a ride', () => <div className="stack">
@@ -151,7 +150,7 @@ export function TransportList({ trip, direction, open, notify, change }: { trip:
         <button className="text-button" aria-label={'Edit ' + single[direction] + ' for ' + entry.person.name} onClick={() => editTransport(open, trip, change, notify, direction, entry)}>Edit</button>
       </div>
     </div>)}</div>}
-    {!!missing.length && <div className="card compact stack"><div><strong>Still missing {direction}</strong><small>{missing.map(person => person.name).join(', ')}</small></div>
+    {!!missing.length && <div className="card compact stack"><div><strong>Pending information</strong><small>{heading[direction]} · {missing.map(person => person.name).join(', ')}</small></div>
       {!!remindable.length && <button className="btn-outline left" onClick={() => open('Remind travelers', () => <div className="stack">
         <p>{reminderText(direction, remindable, trip)}</p>
         <a className="primary left" href={'sms:?body=' + encodeURIComponent(reminderText(direction, remindable, trip))}>Draft reminder text</a>

@@ -6,8 +6,8 @@ import { Emoji } from './Emoji'
 import { monthLabel } from './tripDetails'
 import { differenceInCalendarDays, parseISO } from 'date-fns'
 
-type Props = { trips: Trip[]; person: Person; pending: boolean; respond: (status: 'in' | 'maybe' | 'out') => void; go: (path: string) => void; create: () => void; demo: boolean; photo: string; ideasOnly?: boolean; declined: { id: string; name: string }[]; revise: (id: string) => void }
-export default function Home({ trips, person, pending, respond, go, create, demo, photo, ideasOnly, declined, revise }: Props) {
+type Props = { trips: Trip[]; person: Person; pending: boolean; respond: (status: 'in' | 'maybe' | 'out') => void; go: (path: string) => void; create: () => void; demo: boolean; photo: string; ideasOnly?: boolean; prompts?: React.ReactNode; declined: { id: string; name: string }[]; revise: (id: string) => void }
+export default function Home({ trips, person, pending, respond, go, create, demo, photo, ideasOnly, declined, revise, prompts }: Props) {
   const upcoming = trips.filter(t => ['Confirmed', 'Happening'].includes(statusOf(t)) && attendance(t) !== 'Not going')
     .sort((a, b) => a.start.localeCompare(b.start))
   const next = upcoming[0]
@@ -32,6 +32,7 @@ export default function Home({ trips, person, pending, respond, go, create, demo
       <p><strong>Sam</strong> invited you to Tulum birthday trip</p>
       <div className="invite-actions"><button className="primary" onClick={() => respond('in')}>Going</button><button className="btn-outline" onClick={() => respond('maybe')}>Tentative</button><button className="btn-outline" onClick={() => respond('out')}>Can’t make it</button></div>
     </section>}
+    {prompts}
     {next && <section className="home-section"><h2 className="eyebrow">Up next</h2>
       <article className="card featured">
         <a className="featured-link" href={appPath('/trip/' + next.id + '/plan')} onClick={e => { e.preventDefault(); go('/trip/' + next.id + '/plan') }}>

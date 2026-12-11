@@ -1,7 +1,7 @@
 import { copyFile, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 
 function appShell(): Plugin {
   // The repository root also serves a prebuilt shell for branch-based GitHub Pages.
@@ -29,8 +29,11 @@ function pagesFiles(): Plugin {
   }
 }
 
-export default defineConfig(({ mode }) => ({
-  base: mode === 'github-pages' ? '/JOYDEMO/' : '/',
-  plugins: [appShell(), tailwindcss(), ...(mode === 'github-pages' ? [pagesFiles()] : [])],
-  server: { host: '0.0.0.0' },
-}))
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd())
+  return {
+    base: mode === 'github-pages' ? env.VITE_PUBLIC_BASE || '/JOYDEMO/' : '/',
+    plugins: [appShell(), tailwindcss(), ...(mode === 'github-pages' ? [pagesFiles()] : [])],
+    server: { host: '0.0.0.0' },
+  }
+})

@@ -32,7 +32,7 @@ export function addRange(options: Poll['options'], start: string, end: string): 
 }
 
 export function isRemixable(item: Activity) {
-  return !/^(stay|travel|lodging|transport|flight|hotel)$/i.test(item.kind || '') &&
+  return !/^(stay|travel|lodging|transport|transportation|flight|hotel)$/i.test(item.kind || '') &&
     !/\b(check[ -]?in|check[ -]?out|check out and depart|flight|airport|hotel|lodging|accommodation|shuttle|transfer|arrival|getting settled)\b/i.test(item.title)
 }
 

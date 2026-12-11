@@ -2,19 +2,21 @@ import { useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { ArrowUpRight, CalendarDays, CalendarPlus, Check, ChevronRight, Clipboard, Hotel, Link2, Map, MapPin, Navigation, Plane, Plus, Share, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { coverFor, images, uid, type PackingItem, type Person, type Poll, type RSVP, type Trip } from './data'
-import { Avatar, AvatarStack, Badge, Cover, External, Header, calendarUrl, dates, dayName, googleSearch, statusOf, timeLabel } from './ui'
+import { Avatar, AvatarStack, Badge, Cover, External, Header, calendarUrl, dates, dayName, googleSearch, statusOf, timeLabel, readPhoto } from './ui'
 import { addDateOption, openTravel, TripForm } from './Logistics'
+import { Emoji, emojiOptions } from './Emoji'
 import { TripWeather } from './TripWeather'
 import { itineraryStops, placeHref } from './itineraryStops'
 import { tripStays } from './stayDetails'
-import { editTransport, TransportList } from './Transport'
+import { openGroupVote } from './GroupVote'
+import { TransportList } from './Transport'
 import { isDatePoll, isOpenPoll, isTemplatePoll, monthLabel, setTripDates } from './tripDetails'
-import { starterItinerary, budgetSummary, highestEstimate, money, packingSection, packingSuggestions } from './planning'
+import { budgetSummary, highestEstimate, money, packingSection, packingSuggestions } from './planning'
 import { PollCard, cast, patchPoll, planB, SingleInput, suggestOption, type OpenSheet, type PlannerProps } from './Planner'
 
 export type TripProps = PlannerProps & {
   share: (mode: 'join' | 'view') => Promise<void>; isOrganizer: boolean; isInitiator: boolean;
-  saveBudget: (value: string) => void; setRsvp: (status: RSVP) => void; profileCity: string; setHost: (person: Person, enabled: boolean) => void;
+  saveBudget: (value: string) => void; setRsvp: (status: RSVP) => void; profileCity: string; setHost: (person: Person, enabled: boolean) => void; showTraveler: (person: Person) => void;
 }
 export function openRsvp(open: OpenSheet, attendance: string, setRsvp: (status: RSVP) => void) {
   open('Confirm your attendance?', close => <div className="stack">
@@ -22,6 +24,38 @@ export function openRsvp(open: OpenSheet, attendance: string, setRsvp: (status: 
       <button key={value} className="btn-outline left" aria-pressed={attendance === label} onClick={() => { setRsvp(value); close() }}>{label}</button>)}
   </div>)
 }
+function CoverForm({ trip, photos, save, notify }: { trip: Trip; photos: string[]; save: (cover: string[], icon?: string) => void; notify: (message: string) => void }) {
+  const [cover, setCover] = useState(photos.slice(0, 3))
+  const [icon, setIcon] = useState(trip.icon || '')
+  const [slot, setSlot] = useState(0)
+  const [reading, setReading] = useState(false)
+  const pool = [...new Set([...coverFor(trip.destination, trip.tags, trip.type), ...photos])]
+  const shuffle = () => {
+    const next = [...pool.filter(photo => !cover.includes(photo)), ...pool.filter(photo => cover.includes(photo))]
+    setCover(next.slice(0, 3))
+  }
+  return <form className="form-stack" onSubmit={event => { event.preventDefault(); save(cover, icon || undefined) }}>
+    <Cover photos={cover} small />
+    <fieldset><legend>Trip icon (optional)</legend><div className="emoji-picker">{emojiOptions.map(([emoji, label]) =>
+      <button type="button" key={emoji} aria-label={label} aria-pressed={icon === emoji} className="btn-outline" onClick={() => setIcon(icon === emoji ? '' : emoji)}><Emoji value={emoji} /></button>)}</div></fieldset>
+    <label>Photo to replace<select value={slot} onChange={event => setSlot(Number(event.target.value))}>
+      {cover.map((_, index) => <option key={index} value={index}>{['Main photo', 'Top right', 'Bottom right'][index]}</option>)}
+    </select></label>
+    <div className="button-row">
+      <button type="button" className="btn-outline" onClick={() => setCover(current => current.map((photo, index) => index === slot ? pool.find(option => !current.includes(option)) || photo : photo))}>Swap one photo</button>
+      <button type="button" className="btn-outline" onClick={shuffle}>Shuffle all photos</button>
+      <label className="btn-outline file-button">{reading ? 'Reading photo…' : 'Upload cover photo'}<input type="file" accept="image/*" disabled={reading} onChange={event => {
+        const file = event.target.files?.[0]
+        if (!file) return
+        event.currentTarget.value = ''
+        setReading(true)
+        void readPhoto(file).then(photo => setCover(current => current.map((entry, index) => index === slot ? photo : entry)), error => notify(error.message)).finally(() => setReading(false))
+      }} /></label>
+    </div>
+    <button className="primary" disabled={reading}>Save trip look</button>
+  </form>
+}
+
 export function Overview({ trip, change, open, notify, go, share, isOrganizer, budget, setRsvp }: TripProps) {
   const status = statusOf(trip)
   const stays = tripStays(trip)
@@ -29,16 +63,18 @@ export function Overview({ trip, change, open, notify, go, share, isOrganizer, b
   const response = trip.people.find(member => member.name === 'You')?.rsvp
   const attendance = response === 'out' ? 'Can’t make it' : response === 'maybe' ? 'Tentative' : response === 'confirmed' || response === 'in' ? 'Going' : ''
   const [coverIndex, setCoverIndex] = useState(0)
-  const availablePhotos = [...new Set([...(trip.photos || []).map(photo => photo.src), ...trip.cover, ...coverFor(trip.destination, trip.tags, trip.type)])]
+  const availablePhotos = [...new Set([...trip.cover, ...(trip.photos || []).map(photo => photo.src), ...coverFor(trip.destination, trip.tags, trip.type)])]
   const cover = Array.from({ length: 3 }, (_, index) => availablePhotos[(coverIndex + index) % availablePhotos.length]).filter(Boolean)
   const edit = () => open('Edit trip details', close => <TripForm trip={trip} editStay={() => go(route + '/stay')} save={update => { change(update); notify('Trip updated.'); close() }} />)
   const startPlanning = () => {
-    const draft = trip.items.some(item => item.day >= 0) ? [] : starterItinerary(trip, budget)
-    change(current => current.status === 'Idea' ? { ...current, status: 'Planning', items: current.items.some(item => item.day >= 0) ? current.items : [...current.items, ...draft] } : current)
+    change(current => current.status === 'Idea' ? { ...current, status: 'Planning' } : current)
     notify('Trip moved to Planning.')
   }
   return <div className="stack">
     <div className={'card cover-card ' + (status === 'Confirmed' ? 'confirmed-cover' : '')}><Cover photos={cover} />{availablePhotos.length > 1 && <button className="btn-outline shuffle-photos" onClick={() => setCoverIndex(index => (index + 1) % availablePhotos.length)}>Shuffle photos</button>}</div>
+    {isOrganizer && <button className="text-button left" onClick={() => open('Trip look', close => <CoverForm trip={trip} photos={[...new Set([...cover, ...availablePhotos])]} notify={notify} save={(photos, icon) => {
+      change(current => ({ ...current, cover: photos, icon })); setCoverIndex(0); close(); notify('Trip look saved.')
+    }} />)}>Change trip look</button>}
     <div className="row-between"><div><p><strong>{trip.destination || 'Destination TBD'}</strong></p><p className="muted">{status === 'Idea' ? monthLabel(trip.targetMonth) || 'Saved for later' : dates(trip)}</p></div><Badge status={status} /></div>
     {!!trip.tags.length && <div className="chips" aria-label="Trip vibe">{trip.tags.map(tag => <span className="chip static" key={tag}>{tag}</span>)}</div>}
     {status === 'Idea' ? <>
@@ -65,7 +101,7 @@ export function Overview({ trip, change, open, notify, go, share, isOrganizer, b
           const SectionIcon = Icon as typeof CalendarDays
           return <button className="logistics-row" key={String(label)} onClick={() => go(route + path)}><SectionIcon size={18} /><span><strong>{String(label)}</strong><small>{String(value)}</small></span><ChevronRight size={18} /></button>
         })}
-        <button className="btn-outline left" onClick={() => openTravel(open, trip, change, notify)}><Plane size={17} /> Add travel</button>
+        <button className="btn-outline left" onClick={() => openTravel(open, trip, change, notify, isOrganizer)}><Plane size={17} /> Add travel</button>
         {isOrganizer && <button className="text-button left" onClick={edit}><SlidersHorizontal size={17} /> Edit trip details</button>}
       </section>
       {trip.polls.some(poll => isOpenPoll(poll) && !isTemplatePoll(poll)) && <button className="card list-link" onClick={() => go(route + '/votes')}><Check size={19} /><span><strong>Open votes</strong><small>Help make a decision</small></span><ChevronRight size={19} /></button>}
@@ -83,14 +119,16 @@ export function Overview({ trip, change, open, notify, go, share, isOrganizer, b
     }}>Archive trip</button></div>)}>Archive trip</button></div>}
   </div>
 }
-export function Votes({ trip, change, open, notify, isOrganizer, vote, canEdit = true }: TripProps) {
+export function Votes({ trip, change, open, notify, isOrganizer, vote, ballot, canEdit = true }: TripProps) {
   const polls = trip.polls.filter(poll => !isTemplatePoll(poll))
   return <div className="stack">
     <h2 className="interface-title">Open votes · {polls.filter(isOpenPoll).length}</h2>
     {[...polls].sort((a, b) => Number(isOpenPoll(b)) - Number(isOpenPoll(a))).map((poll, index, ordered) => <div className="stack" key={poll.id}>
       {!isOpenPoll(poll) && (index === 0 || isOpenPoll(ordered[index - 1])) && <h2 className="interface-title">Closed votes</h2>}
       <PollCard poll={poll} context={isDatePoll(poll) ? 'Trip dates · Select all that work' : [poll.day !== undefined ? dayName(trip, poll.day) : '', timeLabel(poll.time)].filter(Boolean).join(' · ')}
-        vote={index => vote ? vote(poll, index) : cast(change, poll.id, index)}
+        vote={isDatePoll(poll) ? index => vote ? vote(poll, index) : cast(change, poll.id, index) : undefined}
+        submit={isDatePoll(poll) ? undefined : options => ballot ? ballot(poll, options) : patchPoll(change, poll.id, current => ({ ...current,
+          choices: current.multiple ? options : undefined, choice: current.multiple ? undefined : options[0] }))}
         suggest={isDatePoll(poll) ? (poll.options.length < 12 ? () => addDateOption(open, change, poll) : undefined) : () => suggestOption(open, change, poll, notify)} pick={isOrganizer ? index => {
         const { start, end } = poll.options[index]
         change(current => {
@@ -101,49 +139,22 @@ export function Votes({ trip, change, open, notify, isOrganizer, vote, canEdit =
         notify(start ? 'Winning dates added to the trip.' : 'Option selected.')
       } : undefined} />
       {isOrganizer && isOpenPoll(poll) && <button className="text-button left" onClick={() => { patchPoll(change, poll.id, current => ({ ...current, closed: true })); notify('Vote closed.') }}>Close vote</button>}
+      {isOrganizer && isOpenPoll(poll) && <a className="text-button left" href={'sms:?body=' + encodeURIComponent('Reminder to vote in ' + trip.name +
+        ': ' + poll.question + '. Please submit before ' + (Number.isFinite(Date.parse(poll.deadline)) ? new Date(poll.deadline).toLocaleString() : poll.deadline) + '.')}>Draft reminder text</a>}
     </div>)}
     {!polls.length && <div className="card empty"><Clipboard /><h3>No votes yet</h3><p>Make a decision together.</p></div>}
-    <div className="button-row">{canEdit && <button className="primary" onClick={() => open('Create a vote', close => <PollForm trip={trip} save={poll => {
-      change(current => ({ ...current, polls: [...current.polls, poll] })); close(); notify('Vote created.')
-    }} />)}><Plus size={17} /> Create vote</button>}
+    <div className="button-row">{canEdit && <button className="primary" onClick={() => openGroupVote(open, trip, change, notify)}><Plus size={17} /> Open a group vote</button>}
 </div>
   </div>
 }
-export function PollForm({ trip, save }: { trip: Trip; save: (poll: Poll) => void }) {
-  const [error, setError] = useState('')
-  return <form className="form-stack" onSubmit={event => {
-    event.preventDefault(); const f = new FormData(event.currentTarget); const question = String(f.get('question')).trim()
-    const options = [...new Set(String(f.get('options')).split('\n').map(label => label.trim()).filter(Boolean))].slice(0, 12)
-    const deadline = f.get('deadline') ? new Date(String(f.get('deadline'))) : new Date(Date.now() + 172800000)
-    if (isTemplatePoll({ question } as Poll)) { setError('Choose a specific trip decision to vote on.'); return }
-    if (!question || options.length < 2 || deadline.getTime() <= Date.now()) { setError('Enter a question, two different options, and a future deadline.'); return }
-    const day = String(f.get('day') || '')
-    save({ id: uid(), question, kind: day === '' ? undefined : 'activity', day: day === '' ? undefined : Number(day), time: String(f.get('time') || '') || undefined, options: options.map(label => ({ label, votes: 0 })), deadline: deadline.toISOString(), multiple: f.has('multiple'), anonymous: f.has('anonymous'), reveal: f.has('reveal') })
-  }}>
-    <label>Question<input name="question" required maxLength={140} placeholder="Where should we stay?" /></label>
-    <label>Options, one per line<textarea name="options" rows={4} required maxLength={900} placeholder={'Option 1\nOption 2'} /></label>
-    <div className="form-grid"><label>Applies to day<select name="day" aria-label="Applies to day"><option value="">Whole trip</option>{Array.from({ length: trip.length }, (_, index) => <option key={index} value={index}>{dayName(trip, index)}</option>)}</select></label><label>Local time<input name="time" type="time" /></label></div>
-    <label>Deadline (defaults to 48 hours)<input type="datetime-local" name="deadline" /></label>
-    <label className="checkbox"><input type="checkbox" name="multiple" /> Allow multiple choices</label>
-    <label className="checkbox"><input type="checkbox" name="anonymous" /> Anonymous ballot</label>
-    <label className="checkbox"><input type="checkbox" name="reveal" /> Hide counts until the vote closes</label>
-    {error && <p className="form-error" role="alert">{error}</p>}<button className="primary">Create vote</button>
-  </form>
-}
 const rsvp = { confirmed: 'Going', in: 'Going', maybe: 'Tentative', invited: 'Invited', out: 'Not going' }
-export function People({ trip, change, open, notify, share, isInitiator, setHost }: TripProps) {
+export function People({ trip, change, open, notify, share, isInitiator, setHost, isOrganizer, showTraveler }: TripProps) {
   return <div className="stack">
     <div className="button-row"><button className="primary" onClick={() => void share('join')}><Share size={18} /> Invite friends</button></div>
-    <div className="button-row">
-      <button className="btn-outline" onClick={() => document.getElementById('trip-arrivals')?.scrollIntoView({ block: 'start' })}>See arrivals</button>
-      <button className="btn-outline" onClick={() => document.getElementById('trip-departures')?.scrollIntoView({ block: 'start' })}>See departures</button>
-    </div>
+    <button className="btn-outline left" onClick={() => openTravel(open, trip, change, notify, isOrganizer)}>Add your travel details</button>
     <div className="card divided">{trip.people.map(person => <div className="person-row" key={person.id || person.name}>
-      <Avatar person={person} /><div><strong>{person.name}</strong><small>{[person.city, person.role === 'Co-organizer' ? 'Host' : person.role].filter(Boolean).join(' · ')}</small></div><span className="muted">{rsvp[person.rsvp]}</span>
-      {person.rsvp !== 'out' && <button className="text-button" aria-label={'Edit transport for ' + person.name} onClick={() => open('Transport for ' + person.name, () => <div className="stack">
-        <button className="btn-outline" onClick={() => editTransport(open, trip, change, notify, 'arrivals', undefined, person)}>Add or edit arrival</button>
-        <button className="btn-outline" onClick={() => editTransport(open, trip, change, notify, 'departures', undefined, person)}>Add or edit departure</button>
-      </div>)}>Transport</button>}
+      <Avatar person={person} /><div><button className="text-button" onClick={() => showTraveler(person)}>{person.name}</button>
+        <small>{[person.city, ...(person.styles || []).slice(0, 2)].filter(Boolean).join(' · ')}</small></div><span className="muted">{rsvp[person.rsvp]}</span>
       {isInitiator && trip.planningMode === 'host' && person.name !== 'You' && person.role !== 'Organizer' && ['in', 'confirmed', 'maybe'].includes(person.rsvp) && <button className="text-button" onClick={() => setHost(person, person.role !== 'Co-organizer')}>{person.role === 'Co-organizer' ? 'Remove host' : 'Make host'}</button>}
     </div>)}</div>
     <TransportList trip={trip} direction="arrivals" change={change} open={open} notify={notify} />
@@ -226,5 +237,5 @@ export function Today({ trip, change, open, notify, go, canEdit = true }: Planne
   </div>
 }
 export function PreviewTrip({ trip }: { trip: Trip }) {
-  return <div className="stack"><div className="card cover-card"><Cover photos={trip.cover.length ? trip.cover : [images.nyc, images.coffee, images.pizza]} /></div><div className="row-between"><p>{trip.destination || 'Destination TBD'} · {dates(trip)}</p><Badge status={statusOf(trip)} /></div></div>
+  return <div className="stack"><div className="card cover-card"><Cover photos={trip.cover.length ? trip.cover : [images.nyc, images.coffee, images.pizza]} /></div><div className="row-between"><p>{trip.icon && <><Emoji value={trip.icon} /> </>}{trip.destination || 'Destination TBD'} · {dates(trip)}</p><Badge status={statusOf(trip)} /></div></div>
 }

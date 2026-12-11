@@ -86,7 +86,7 @@ export function Badge({ status }: { status: Status }) {
 }
 const statusLabels = { confirmed: 'Confirmed', in: 'In', maybe: 'Maybe', invited: 'Invited', out: 'Can’t make it' }
 export function Avatar({ person, size = '', plain = false }: { person: Person; size?: string; plain?: boolean }) {
-  return <span className={`avatar ${plain ? 'avatar-plain' : 'avatar-' + person.rsvp} ${size}`} aria-label={person.name + (plain ? '' : ', ' + statusLabels[person.rsvp])} title={person.name + (plain ? '' : ' · ' + statusLabels[person.rsvp])}>{person.initials}</span>
+  return <span className={`avatar ${plain ? 'avatar-plain' : 'avatar-' + person.rsvp} ${size}`} aria-label={person.name + (plain ? '' : ', ' + statusLabels[person.rsvp])} title={person.name + (plain ? '' : ' · ' + statusLabels[person.rsvp])}>{person.photo ? <img src={photoPath(person.photo)} alt="" /> : person.initials}</span>
 }
 export function AvatarStack({ people, onClick, small = false }: { people: Person[]; onClick?: () => void; small?: boolean }) {
   const show = people.filter(person => person.rsvp !== 'out')

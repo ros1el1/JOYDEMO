@@ -51,3 +51,12 @@ export async function extractRecommendations({ url, notes, clip, destination }: 
   }
   return notes ? recommendationsFromText(notes) : url ? captionFromLink(url) : []
 }
+
+export async function generateTripRecommendations(destination: string, notes: string) {
+  if (!cloud || !aiIdeasEnabled) return []
+  const result = await cloud.functions.invoke<{ recommendations: LinkRecommendation[] }>('idea-recommendations', {
+    body: { mode: 'recommend', destination, notes },
+  })
+  if (result.error) throw new Error('Couldn’t load recommendations. Try again in a moment.')
+  return result.data?.recommendations || []
+}

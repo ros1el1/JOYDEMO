@@ -97,7 +97,9 @@ export async function shareTravelStory(title: string, subtitle: string, photos: 
   return shareCanvas(canvas, filename)
 }
 
-export async function shareTravelHighlights(title: string, subtitle: string, highlights: { title: string; detail: string }[]) {
+export async function shareTravelHighlights(title: string, subtitle: string, highlights: { title: string; detail: string }[], options?: {
+  filename: string; map?: HTMLCanvasElement; seats?: { initials: string; name: string; photo?: string }[];
+}) {
   await Promise.all([document.fonts.load('70px "Crimson Text"'), document.fonts.load('42px "Hanken Grotesk Variable"')])
   const canvas = document.createElement('canvas')
   canvas.width = 1080
@@ -112,8 +114,56 @@ export async function shareTravelHighlights(title: string, subtitle: string, hig
   ctx.fillStyle = '#5f6b62'
   ctx.font = '36px "Hanken Grotesk Variable", sans-serif'
   ctx.fillText(subtitle, 60, 208, 960)
-  highlights.slice(0, 7).forEach((item, index) => {
-    const y = 255 + index * 221
+  let top = 255
+  if (options?.map) {
+    ctx.fillStyle = '#fff'
+    ctx.beginPath(); ctx.roundRect(56, top, 968, 420, 31); ctx.fill()
+    ctx.drawImage(options.map, 81, top + 35, 918, 352)
+    top += 445
+  }
+  if (options?.seats) {
+    ctx.fillStyle = '#e1e9df'
+    ctx.beginPath(); ctx.roundRect(150, top, 780, 1510, [250, 250, 85, 85]); ctx.fill()
+    ctx.fillStyle = '#496858'
+    ctx.beginPath(); ctx.roundRect(397, top + 88, 286, 30, 15); ctx.fill()
+    const shown = options.seats.slice(0, 12)
+    const avatars = await Promise.all(shown.map(async seat => {
+      if (!seat.photo?.startsWith('data:image/')) return undefined
+      const image = new Image()
+      image.src = seat.photo
+      return image.decode().then(() => image, () => undefined)
+    }))
+    shown.forEach((seat, index) => {
+      const x = index % 2 === 0 ? 340 : 740
+      const y = top + 210 + Math.floor(index / 2) * 210
+      ctx.fillStyle = '#fff'
+      ctx.beginPath(); ctx.roundRect(x - 145, y - 51, 290, 186, 28); ctx.fill()
+      ctx.fillStyle = '#587a65'
+      ctx.beginPath(); ctx.arc(x, y + 8, 43, 0, Math.PI * 2); ctx.fill()
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#fff'; ctx.font = '30px "Hanken Grotesk Variable", sans-serif'
+      const avatar = avatars[index]
+      if (avatar) {
+        const size = Math.min(avatar.width, avatar.height)
+        ctx.save()
+        ctx.beginPath(); ctx.arc(x, y + 8, 43, 0, Math.PI * 2); ctx.clip()
+        ctx.drawImage(avatar, (avatar.width - size) / 2, (avatar.height - size) / 2, size, size, x - 43, y - 35, 86, 86)
+        ctx.restore()
+      } else {
+        ctx.fillText(seat.initials, x, y + 19, 80)
+      }
+      ctx.fillStyle = '#1f2b25'; ctx.font = '35px "Hanken Grotesk Variable", sans-serif'
+      ctx.fillText(seat.name, x, y + 100, 260)
+    })
+    if (!shown.length) {
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#5f6b62'; ctx.font = '37px "Hanken Grotesk Variable", sans-serif'
+      ctx.fillText('Your travel buddies will appear here.', 540, top + 240, 700)
+    }
+    return shareCanvas(canvas, options.filename)
+  }
+  highlights.slice(0, options?.map ? 5 : 7).forEach((item, index) => {
+    const y = top + index * 221
     ctx.fillStyle = '#fff'
     ctx.beginPath(); ctx.roundRect(56, y, 968, 192, 31); ctx.fill()
     ctx.fillStyle = '#1f2b25'
@@ -123,7 +173,7 @@ export async function shareTravelHighlights(title: string, subtitle: string, hig
     ctx.font = '36px "Hanken Grotesk Variable", sans-serif'
     ctx.fillText(item.detail, 94, y + 140, 880)
   })
-  return shareCanvas(canvas, 'joliday-story.png')
+  return shareCanvas(canvas, options?.filename || 'joliday-story.png')
 }
 
 async function shareCanvas(canvas: HTMLCanvasElement, filename: string) {

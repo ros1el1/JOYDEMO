@@ -1,5 +1,5 @@
 import { photoPath } from './paths'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { addDays, addMonths, endOfMonth, format, parseISO, startOfMonth } from 'date-fns'
 import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Compass, Download, Globe, ImagePlus, MapPin, Plane, Play, Search, Share, Sparkles } from 'lucide-react'
 import { dayBlocks, images, me, templates, tripTypes, vibes, type Person, type Template, type Trip, profileDefault } from './data'
@@ -12,6 +12,7 @@ import { isOpenPoll } from './tripDetails'
 import { flightPaths, WorldTripMap } from './WorldTripMap'
 import { recapDestinations } from './travelPhotos'
 import { shareTravelHighlights, shareTravelStory, TravelStory, type StoryPhoto } from './TravelStory'
+import { instagramUrl } from './TravelerProfile'
 import { driveFrom, exploreVibes, rankedTrips } from './exploreFeed'
 
 export function Explore({ go, profile, trips }: { go: (path: string) => void; profile: Profile; trips: Trip[] }) {
@@ -133,12 +134,13 @@ export function Plans({ trips, go, open, demo }: { trips: Trip[]; go: (path: str
   </div>
 }
 export type Profile = typeof profileDefault
-export function ProfileScreen({ profile, person, trips, go, demo }: { profile: Profile; person: Person; trips: Trip[]; go: (path: string) => void; demo: boolean }) {
+export function ProfileScreen({ profile, person, trips, go, demo, showTraveler }: { profile: Profile; person: Person; trips: Trip[]; go: (path: string) => void; demo: boolean; showTraveler: (person: Person) => void }) {
   const [all, setAll] = useState(false)
   const history = trips.filter(trip => statusOf(trip) === 'Completed')
   return <div className="screen profile-screen">
     <header className="profile-header">{profile.photo ? <img src={profile.photo} alt="" /> : <Avatar size="avatar-profile" person={person} plain />}<div><h1>{profile.name || 'Your profile'}</h1><p className="muted">{[profile.city, 'traveling since ' + profile.since].filter(Boolean).join(', ')}</p></div><button className="btn-outline" onClick={() => go('/you/settings')}>Settings</button></header>
     {profile.bio && <p>{profile.bio}</p>}
+    <External className="text-button left" href={instagramUrl(profile.instagram)}>Instagram</External>
     <RewindCard trips={trips} go={go} />
 
     <div className="row-between"><h2 className="interface-title">Past trips</h2>{history.length > 0 && <button className="text-button" onClick={() => setAll(!all)}>{all ? 'Show less' : 'See all'}</button>}</div>
@@ -147,7 +149,13 @@ export function ProfileScreen({ profile, person, trips, go, demo }: { profile: P
     <div className="row-between"><h2 className="interface-title">Your travel style</h2><button className="text-button" onClick={() => go('/you/settings')}>Edit</button></div>
     <div className="chips">{profile.styles.map(style => <span className="chip static" key={style}>{style}</span>)}</div>
     <p className="muted">Your friends see this in “How your group travels.”</p>
-    {demo && <><h2 className="interface-title">Who you travel with most</h2><div className="card travel-friends">{[['JR', 'Jessica', '4 trips'], ['AK', 'Ana', '3 trips'], ['HR', 'Hannah', '3 trips']].map(([initials, name, count]) => <div key={name}><Avatar person={{ ...me, initials, name }} /><span><strong>{name}</strong><small>{count}</small></span></div>)}</div></>}
+    <h2 className="interface-title">Who you travel with most</h2>
+    <div className="card travel-friends">{(demo ? [
+      { person: { ...me, initials: 'JR', name: 'Jessica', city: 'New York' }, trips: 4 },
+      { person: { ...me, initials: 'AL', name: 'Alex', city: 'Denver' }, trips: 3 },
+      { person: { ...me, initials: 'DW', name: 'Daniel', city: 'London' }, trips: 3 },
+    ] : yearlyTrips(trips, new Date().getFullYear()).people.slice(0, 3)).map(({ person, trips }) =>
+      <button key={person.id || person.name} onClick={() => showTraveler({ ...person, tripCount: person.tripCount ?? trips })}><Avatar person={person} /><span><strong>{person.name}</strong><small>{trips} trips</small></span></button>)}</div>
   </div>
 }
 export function Settings({ profile, save, go, open, account }: {
@@ -170,16 +178,23 @@ export function ProfileForm({ profile, save, section }: { profile: Profile; save
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const get = (field: string) => String(data.get(field) || '').trim()
-    const info = showInfo ? { name: get('name'), city: get('city'), birthday: get('birthday') } : {}
-    const preferences = showProfile ? { styles, photo, bio: get('bio'), dietary: get('dietary'), accessibility: get('accessibility'), quiet: get('quiet') } : {}
+    const info = showInfo ? { name: get('name'), city: get('city'), birthday: get('birthday'), timezone: get('timezone') } : {}
+    if (showInfo && get('timezone')) {
+      try { new Intl.DateTimeFormat('en', { timeZone: get('timezone') }) }
+      catch { setError('Enter a time zone like America/New_York.'); return }
+    }
+    const instagram = get('instagram')
+    if (showProfile && instagram && !instagramUrl(instagram)) { setError('Enter an Instagram handle or profile link.'); return }
+    const preferences = showProfile ? { styles, photo, instagram: instagramUrl(instagram) || '', bio: get('bio'), dietary: get('dietary'), accessibility: get('accessibility'), quiet: get('quiet') } : {}
     if (!showInfo || info.name) save({ ...profile, ...info, ...preferences })
   }}>
     {showInfo && <><label>Name<input name="name" defaultValue={profile.name} required maxLength={70} /></label>
       <FormLocationField label="Home city (optional)" mode="city" name="city" initial={profile.city} placeholder="Used to find flights from your city" />
+      <label>Time zone (optional)<input name="timezone" defaultValue={profile.timezone || ''} placeholder={Intl.DateTimeFormat().resolvedOptions().timeZone} maxLength={80} /></label>
       <label>Birthday (optional)<input type="date" name="birthday" autoComplete="bday" defaultValue={profile.birthday || ''} /></label></>}
     {showProfile && <><label>Profile photo<input type="file" accept="image/*" onChange={event => void readPhoto(event.target.files?.[0]).then(value => { setPhoto(value); setError('') }, fail => setError(fail.message))} /></label>
       {photo && <button type="button" className="text-button" onClick={() => setPhoto('')}>Remove photo</button>}
-      <label>Bio<textarea name="bio" defaultValue={profile.bio || ''} rows={3} maxLength={300} /></label>
+      <label>Instagram<input name="instagram" defaultValue={profile.instagram || ''} placeholder="@handle" maxLength={100} /></label><label>Bio<textarea name="bio" defaultValue={profile.bio || ''} rows={3} maxLength={300} /></label>
       <fieldset><legend>Preferred travel style</legend><div className="chips">{['Early bird', 'Night owl', 'Planner', 'Spontaneous', 'Packed days', 'Slow days', ...vibes].map(style => <button key={style} type="button" className="chip" aria-pressed={styles.includes(style)} onClick={() => setStyles(styles.includes(style) ? styles.filter(tag => tag !== style) : [...styles, style])}>{style}</button>)}</div></fieldset>
       <label>Dietary needs<input name="dietary" defaultValue={profile.dietary} maxLength={180} /></label>
       <label>Accessibility needs<input name="accessibility" defaultValue={profile.accessibility} maxLength={180} /></label>
@@ -187,29 +202,34 @@ export function ProfileForm({ profile, save, section }: { profile: Profile; save
     {error && <p role="alert">{error}</p>}<button className="primary" type="submit">{section === 'info' ? 'Save my info' : 'Save profile'}</button>
   </form>
 }
-function tripStoryPhotos(trip: Trip): StoryPhoto[] {
-  return (trip.photos || []).map(photo => ({ src: photo.src, place: photo.place || trip.destination || trip.name, caption: photo.caption }))
+function tripStoryPhotos(trip: Trip, owner?: string): StoryPhoto[] {
+  return (trip.photos || []).filter(photo => !owner || photo.owner === owner || owner === 'demo' && !photo.owner)
+    .map(photo => ({ src: photo.src, place: photo.place || trip.destination || trip.name, caption: photo.caption || photo.category }))
 }
-const samplePhotos = recapDestinations.map(entry => ({ src: entry.photo, place: entry.place }))
+const samplePhotos: StoryPhoto[] = recapDestinations.map(entry => ({ src: entry.photo, place: entry.place }))
 
-export function Recap({ trip, story, go, back, notify, next, share, remix }: { trip: Trip; story: boolean; go: (path: string) => void; back: () => void; notify: Notify; next: () => void; share: () => void; remix: () => void }) {
+export function Recap({ trip, story, go, back, notify, next, share, remix, owner }: { trip: Trip; owner?: string; story: boolean; go: (path: string) => void; back: () => void; notify: Notify; next: () => void; share: () => void; remix: () => void }) {
   const [destination, setDestination] = useState('')
+  const [perspective, setPerspective] = useState('Group')
   const [view, setView] = useState(trip.photos?.length ? 'Board' : 'Highlights')
-  const top = trip.items.filter(item => item.day >= 0 && !item.draft && !['Travel', 'Stay'].includes(item.kind || ''))
+  const top = trip.items.filter(item => item.day >= 0 && !item.draft && !['Travel', 'Stay', 'Transportation'].includes(item.kind || ''))
     .sort((a, b) => Number(!!b.booked) - Number(!!a.booked) || (b.votes || 0) - (a.votes || 0) || a.day - b.day).slice(0, 7)
-  const highlights = top.map(item => ({ title: item.title, detail: item.area || item.address || trip.destination || dates(trip) }))
-  const allPictures = tripStoryPhotos(trip)
+  const highlights = perspective === 'You' ? [] : top.map(item => ({ title: item.title, detail: item.area || item.address || trip.destination || dates(trip) }))
+  const allPictures = tripStoryPhotos(trip, perspective === 'You' ? owner || 'demo' : undefined)
   const locations = [...new Set(allPictures.map(photo => photo.place))]
   const selectedPlace = locations.includes(destination) ? destination : ''
   const pictures = selectedPlace ? allPictures.filter(photo => photo.place === selectedPlace) : allPictures
-  const count = trip.length + ' days · ' + trip.people.filter(member => member.rsvp !== 'out').length + ' travelers · ' + trip.items.filter(item => item.day >= 0).length + ' spots'
+  const groupCount = trip.length + ' days · ' + trip.people.filter(member => member.rsvp !== 'out').length + ' travelers · ' + trip.items.filter(item => item.day >= 0).length + ' spots'
+  const count = perspective === 'You' ? allPictures.length + (allPictures.length === 1 ? ' photo' : ' photos') + ' · ' + dates(trip) : groupCount
   const route = '/trip/' + trip.id
   const title = selectedPlace || trip.name
   const subtitle = selectedPlace ? pictures.length + (pictures.length === 1 ? ' photo' : ' photos') + ' · ' + dates(trip) : count
   async function shareStory() {
     try {
       const saved = (pictures.length > 0 && view !== 'Highlights') || story
-        ? await shareTravelStory(title, subtitle, pictures, 'joliday-story.png')
+        ? await shareTravelStory(title, subtitle, pictures.map(photo => ({ ...photo,
+          place: photo.caption ? photo.place + ' · ' + photo.caption : photo.place,
+        })), 'joliday-story.png')
         : await shareTravelHighlights(trip.name, count, highlights)
       if (saved) notify('Story image saved.')
     } catch { notify('Couldn’t save the story image.') }
@@ -218,13 +238,15 @@ export function Recap({ trip, story, go, back, notify, next, share, remix }: { t
   return <div className={'screen ' + (story ? 'trip-story-screen' : '')}>
     <Header title={story ? 'Trip story' : trip.name} subtitle={story ? undefined : count} back={back}
       action={pictures.length || highlights.length ? <button className="icon-button" aria-label="Share recap" onClick={() => void shareStory()}><Share /></button> : undefined} />
+    <Segmented options={['Group', 'You']} value={perspective} onChange={value => { setPerspective(value); setDestination('') }} label="Recap perspective" />
     {pictures.length > 0 && <div className="row-between recap-modes"><Segmented options={['Highlights', 'Board', 'Story']} value={story ? 'Story' : view} onChange={value => {
         setView(value === 'Story' ? 'Board' : value)
         if (story || value === 'Story') go(route + (value === 'Story' ? '/story' : '/recap'))
       }} />
       {locations.length > 1 && (story || view === 'Board') && <select className="rewind-year recap-destination" aria-label="Recap destination" value={selectedPlace} onChange={event => setDestination(event.target.value)}>
         <option value="">All destinations</option>{locations.map(place => <option key={place}>{place}</option>)}</select>}</div>}
-    {story ? <TravelStory title={title} subtitle={subtitle} photos={pictures} />
+    {story && pictures.length ? <TravelStory title={title} subtitle={subtitle} photos={pictures} captions />
+      : perspective === 'You' && !pictures.length ? <p className="muted">Photos you upload to the Photo board will show up here.</p>
       : !(view === 'Board' && pictures.length) ? <section className="travel-story stack" aria-label="Trip highlights">
           <header><h2>Trip highlights</h2><p>{trip.destination || dates(trip)}</p></header>
           {highlights.length ? <div className="stack">{highlights.map((item, index) => <article key={index} className="card compact stack">
@@ -244,7 +266,8 @@ export function Recap({ trip, story, go, back, notify, next, share, remix }: { t
 
 function yearlyTrips(trips: Trip[], year: number) {
   const all = trips.filter(trip => trip.start && Number(trip.start.slice(0, 4)) === year && statusOf(trip) !== 'Cancelled')
-  const past = all.filter(trip => statusOf(trip) === 'Completed' || (trip.photos?.length && trip.end && trip.end < format(new Date(), 'yyyy-MM-dd')))
+  const today = format(new Date(), 'yyyy-MM-dd')
+  const past = all.filter(trip => statusOf(trip) === 'Completed' || trip.end && trip.end < today && !['Idea', 'Planning', 'Invited'].includes(statusOf(trip)))
   const destinations = new Set(past.flatMap(trip => {
     const places = (trip.photos || []).flatMap(photo => photo.place ? [photo.place] : [])
     return places.length ? places : [trip.destination || trip.name]
@@ -256,11 +279,13 @@ function yearlyTrips(trips: Trip[], year: number) {
       people.set(key, { person, trips: (people.get(key)?.trips || 0) + 1 })
     }
   }
-  return { past, destinations: destinations.size, companions: people.size, people: [...people.values()].sort((a, b) => b.trips - a.trips) }
+  return { all, past, destinations: destinations.size, companions: people.size, people: [...people.values()].sort((a, b) => b.trips - a.trips) }
 }
 
 function rewindPhotos(trips: Trip[]) {
-  const boards = trips.map(tripStoryPhotos)
+  const preferred = ['Favorite view', 'Favorite moment', 'Best group photo']
+  const boards = trips.map(trip => tripStoryPhotos({ ...trip, photos: [...trip.photos || []]
+    .sort((a, b) => Number(preferred.includes(b.category || '')) - Number(preferred.includes(a.category || ''))) }))
   const favorites = Array.from({ length: 5 }, (_, index) => boards.flatMap(board => board[index] ? [board[index]] : [])).flat()
   return [...new Map(favorites.map(photo => [photo.src, photo])).values()]
 }
@@ -270,63 +295,93 @@ function RewindCard({ trips, go }: { trips: Trip[]; go: (path: string) => void }
   const stats = yearlyTrips(trips, year)
   const cover = [...rewindPhotos(stats.past), ...samplePhotos].slice(0, 3).map(photo => photo.src)
   return <section className="rewind"><Cover photos={cover} small /><div><h2>Your {year} rewind</h2>
-    <p>{stats.past.length} completed {stats.past.length === 1 ? 'trip' : 'trips'} · {stats.destinations} {stats.destinations === 1 ? 'destination' : 'destinations'}</p>
+    <p>{rewindSubtitle(stats)}</p>
     <div className="button-row"><button className="rose" onClick={() => go('/rewind')}><Play size={16} fill="currentColor" /> View rewind</button>
       <button className="btn-outline" onClick={() => go('/world')}><Globe size={17} /> {year + 1} inspo</button></div>
   </div></section>
 }
 
-export function Rewind({ trips, go, notify }: { trips: Trip[]; go: (path: string) => void; notify: Notify }) {
+function rewindSubtitle({ past, destinations, companions }: ReturnType<typeof yearlyTrips>) {
+  return past.length + (past.length === 1 ? ' trip' : ' trips') + ' · ' + destinations + (destinations === 1 ? ' city' : ' cities')
+    + ' · ' + companions + (companions === 1 ? ' travel buddy' : ' travel buddies')
+}
+
+const recapSlides = ['Photos', 'Map', 'Travel buddies']
+
+export function Rewind({ trips, go, notify, showTraveler }: {
+  trips: Trip[]; go: (path: string) => void; notify: Notify; showTraveler: (person: Person) => void
+}) {
   const now = new Date().getFullYear()
-  const years = [...new Set([now, ...trips.filter(trip => trip.start).map(trip => Number(trip.start.slice(0, 4)))])].sort((a, b) => b - a)
+  const years = [...new Set([now, ...trips.flatMap(trip => trip.start ? [Number(trip.start.slice(0, 4))] : [])])].sort((a, b) => b - a)
   const [year, setYear] = useState(now)
+  const [view, setView] = useState('Share your recap')
   const [covers, saveCovers] = useStored<Record<number, string>>('joliday-rewind-covers', {})
-  const [view, setView] = useState('Board')
+  const [slide, setSlide] = useState(0)
   const [offset, setOffset] = useState(0)
   const [labels, setLabels] = useState('Locations')
+  const storyMap = useRef<HTMLElement>(null)
   const stats = yearlyTrips(trips, year)
   const routes = flightPaths(stats.past)
   const own = rewindPhotos(stats.past)
   const chosen = covers[year]
-  const candidates = chosen ? [{ src: chosen, place: 'Travel memories' }, ...own.filter(photo => photo.src !== chosen)] : own
-  const example = !candidates.length
-  const pool: StoryPhoto[] = example ? samplePhotos : candidates
+  const candidates: StoryPhoto[] = chosen ? [{ src: chosen, place: 'Travel memories' }, ...own.filter(photo => photo.src !== chosen)] : own
+  const pool = candidates.length ? candidates : samplePhotos
   const start = offset % pool.length
-  const labelsFromCaptions = labels === 'Captions' && view === 'Board'
   const photos = [...pool.slice(start), ...pool.slice(0, start)].slice(0, 6).map(photo =>
-    labelsFromCaptions && photo.caption ? { ...photo, place: photo.caption } : photo)
-  const title = (example ? 2026 : year) + ' Travel Recap'
-  const subtitle = example ? '6 trips · 11 cities · 12 travel buddies' :
-    stats.past.length + ' trips · ' + stats.destinations + ' destinations · ' + stats.companions + ' travel buddies'
+    labels === 'Captions' && photo.caption ? { ...photo, place: photo.caption } : photo)
+  const title = year + ' Travel Recap'
+  const subtitle = rewindSubtitle(stats)
+  const buddies = stats.people.map(({ person, trips }) => ({ title: person.name, detail: trips + (trips === 1 ? ' trip together' : ' trips together') }))
+  const destinations = [...new Set(stats.past.map(trip => trip.destination || trip.name))]
   async function share() {
     try {
-      if (await shareTravelStory(title, subtitle, photos, 'joliday-rewind-' + (example ? 2026 : year) + '.png', view === 'Stamps')) notify('Rewind story downloaded.')
+      const filename = 'joliday-rewind-' + year + ['-photos', '-map', '-buddies'][slide] + '.png'
+      const saved = slide === 0 ? await shareTravelStory(title, subtitle, photos, filename) :
+        await shareTravelHighlights(title, subtitle, slide === 1
+          ? destinations.map(place => ({ title: place, detail: 'Visited in ' + year }))
+          : buddies, { filename, map: slide === 1 ? storyMap.current?.querySelector('canvas') || undefined : undefined,
+            seats: slide === 2 ? stats.people.map(({ person }) => person) : undefined })
+      if (saved) notify('Rewind story downloaded.')
     } catch { notify('Couldn’t create the rewind story.') }
   }
+  const showStats = view === 'Stats overview'
   return <div className="screen"><Header title="Travel rewind" back={() => go('/you')} />
-    <div className="row-between"><Segmented options={['Board', 'Stamps', 'Flights']} value={view} onChange={setView} /><select aria-label="Rewind year" className="rewind-year" value={year} onChange={event => { setYear(Number(event.target.value)); setOffset(0) }}>{years.map(value => <option key={value}>{value}</option>)}</select></div>
-    {view === 'Flights' ? <div className="stack">
-      <WorldTripMap trips={stats.past} go={go} flights={routes} label="Flight map" />
-      {routes.length ? <div className="chips" aria-label="Logged flight routes">{routes.map(leg => <span key={leg.key} className="chip static"><Plane size={14} /> {leg.from} → {leg.to}</span>)}</div>
-        : <p className="muted">Flights with airport codes from completed trips appear here.</p>}
-      <section className="card compact stack"><h3>Travel buddies</h3>{stats.people.length ? <div className="flight-seats">{stats.people.map(({ person, trips }) => <div key={person.id || person.name} className="flight-seat">
-        <Avatar person={person} /><strong>{person.name}</strong><small>{trips} {trips === 1 ? 'trip' : 'trips'}</small>
-      </div>)}</div> : <p className="muted">Travel companions appear here after a trip together.</p>}</section>
-    </div> : <>
-      {example && <p className="muted">Sample recap. Add photos to completed trips to make it yours.</p>}
-      {view === 'Board' && own.some(photo => photo.caption) && <Segmented label="Photo labels" options={['Locations', 'Captions']} value={labels} onChange={setLabels} />}
-      <TravelStory title={title} subtitle={subtitle} photos={photos} stamps={view === 'Stamps'} />
+    <div className="row-between rewind-controls"><Segmented options={['Share your recap', 'Stats overview']} value={view} onChange={setView} />
+      <select aria-label="Rewind year" className="rewind-year" value={year} onChange={event => { setYear(Number(event.target.value)); setOffset(0) }}>
+        {years.map(value => <option key={value}>{value}</option>)}</select></div>
+    {showStats ? <>
+      <p className="muted">{subtitle}</p>
+      <WorldTripMap trips={stats.all} go={go} flights={routes} label="Trip map" />
+      <h2 className="interface-title">Trips from {year}</h2>
+      {[...stats.all].sort((a, b) => a.start.localeCompare(b.start)).map(trip => <button className="card list-link" key={trip.id} onClick={() => go('/trip/' + trip.id + (stats.past.includes(trip) ? '/recap' : ''))}><MapPin size={18} /><span><strong>{trip.name}</strong><small>{dates(trip)}</small></span><ChevronRight size={18} /></button>)}
+      {!stats.all.length && <p className="muted">Dated trips from this year will appear here.</p>}
+      <section className="card compact stack"><h2>Travel buddies</h2>{stats.people.map(({ person }, index) =>
+        <button key={person.id || person.name} className="logistics-row" onClick={() => showTraveler(person)}><Avatar person={person} /><span><strong>{person.name}</strong><small>{buddies[index].detail}</small></span><ChevronRight size={17} /></button>)}
+        {!buddies.length && <p className="muted">Travel companions appear here after a trip together.</p>}</section>
+    </> : <>
+      <div className="row-between"><button className="icon-button" aria-label="Previous recap slide" disabled={slide === 0} onClick={() => setSlide(slide - 1)}><ChevronLeft /></button>
+        <strong aria-live="polite">{recapSlides[slide]} · {slide + 1} of {recapSlides.length}</strong>
+        <button className="icon-button" aria-label="Next recap slide" disabled={slide === recapSlides.length - 1} onClick={() => setSlide(slide + 1)}><ChevronRight /></button></div>
+      {slide === 0 ? <>
+        {!candidates.length && <p className="muted">Sample photos. Add photos to your completed trips to make this story yours.</p>}
+        {own.some(photo => photo.caption) && <Segmented label="Photo labels" options={['Locations', 'Captions']} value={labels} onChange={setLabels} />}
+        <TravelStory title={title} subtitle={subtitle} photos={photos} />
+      </> : <section className="travel-story rewind-slide stack" ref={storyMap}>
+        <header><h2>{title}</h2><p>{subtitle}</p></header>
+        {slide === 1 ? <>
+          <WorldTripMap trips={stats.past} go={go} flights={routes} label="Recap map" />
+          {destinations.length > 0 && <div className="stack">{destinations.map(place => <div className="recap-place" key={place}><MapPin size={17} />{place}</div>)}</div>}
+        </> : <div className="flight-cabin"><Plane aria-hidden="true" size={29} />
+          {stats.people.length ? <div className="flight-seats">{stats.people.map(({ person }, index) => <button key={person.id || person.name} className="flight-seat" onClick={() => showTraveler(person)}>
+            <Avatar person={person} /><strong>{person.name}</strong><small>{buddies[index].detail}</small>
+          </button>)}</div> : <p className="muted">Travel companions appear here after a trip together.</p>}</div>}
+      </section>}
       <div className="button-row"><button className="primary" onClick={() => void share()}><Share size={17} /> Share rewind story</button>
-        {pool.length > 1 && <button className="btn-outline" onClick={() => setOffset(value => value + 1)}><Sparkles size={17} /> Shuffle photos</button>}</div>
-    </>}
-    {view === 'Board' && <>
-      <label className="btn-outline file-button left"><ImagePlus size={17} /> Upload cover<input type="file" accept="image/*" onChange={event => {
+        {slide === 0 && pool.length > 1 && <button className="btn-outline" onClick={() => setOffset(value => value + 1)}><Sparkles size={17} /> Shuffle photos</button>}</div>
+      {slide === 0 && <label className="btn-outline file-button left"><ImagePlus size={17} /> Upload cover<input type="file" accept="image/*" onChange={event => {
         const file = event.target.files?.[0]
         if (file) void readPhoto(file).then(photo => { saveCovers(current => ({ ...current, [year]: photo })); setOffset(0) }, error => notify(error.message))
-      }} /></label>
-      <h2 className="interface-title">Trips from {year}</h2>
-      {stats.past.map(trip => <button className="card list-link" key={trip.id} onClick={() => go('/trip/' + trip.id + '/recap')}><MapPin size={18} /><span><strong>{trip.name}</strong><small>{dates(trip)}</small></span><ChevronRight size={18} /></button>)}
-      {!stats.past.length && <p className="muted">Completed trips from this year will appear here.</p>}
+      }} /></label>}
     </>}
   </div>
 }

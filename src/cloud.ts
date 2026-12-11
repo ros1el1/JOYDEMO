@@ -28,11 +28,12 @@ export function sharedPayload(trip: Trip) {
 export const makeInitials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
 export async function hydrate(row: Row, userId: string): Promise<CloudTrip> {
   const ownMember = row.trip_members.find(member => member.user_id === userId)
-  const [votes, budget, band, availability] = await Promise.all([
+  const [votes, budget, band, availability, profiles] = await Promise.all([
     cloud!.rpc('get_poll_totals', { tid: row.id }),
     cloud!.from('member_budgets').select('max_total').eq('trip_id', row.id).eq('user_id', userId).maybeSingle(),
     cloud!.rpc('get_budget_band', { tid: row.id }),
     cloud!.from('availability').select('day,user_id,state').eq('trip_id', row.id),
+    cloud!.rpc('get_trip_traveler_profiles', { tid: row.id }),
   ])
   const pollMap = new Map(((votes.data || []) as Ballot[]).map(ballot => [ballot.id, ballot]))
   const polls = row.data.polls.map(poll => {
@@ -52,9 +53,14 @@ export async function hydrate(row: Row, userId: string): Promise<CloudTrip> {
     const counts = availabilityCounts[row.day] ??= { free: 0, maybe: 0, busy: 0 }
     counts[state] += 1
   }
-  const people: Person[] = row.trip_members.map(member => ({ id: member.user_id, name: member.user_id === userId ? 'You' : member.display_name,
-    initials: makeInitials(member.display_name), rsvp: member.rsvp, city: member.departure_city,
-    role: member.role === 'organizer' ? 'Organizer' : member.role === 'co_organizer' ? 'Co-organizer' : 'Member' }))
+  const travelerProfiles = new Map(((profiles.data || []) as { user_id: string; profile: Pick<Person, 'photo' | 'city' | 'styles' | 'instagram' | 'timezone' | 'tripCount' | 'connections'> }[])
+    .map(profile => [profile.user_id, profile.profile]))
+  const people: Person[] = row.trip_members.map(member => {
+    const profile = travelerProfiles.get(member.user_id)
+    return { ...profile, id: member.user_id, name: member.user_id === userId ? 'You' : member.display_name,
+      initials: makeInitials(member.display_name), rsvp: member.rsvp, city: profile?.city || member.departure_city,
+      role: member.role === 'organizer' ? 'Organizer' : member.role === 'co_organizer' ? 'Co-organizer' : 'Member' }
+  })
   const byId = new Map(people.map(person => [person.id, person]))
   const restorePerson = (person: Person) => person.id ? byId.get(person.id) || person : person
   const transport = (entries?: Arrival[]) => entries?.map(entry => ({
@@ -114,5 +120,10 @@ export async function markCloudAvailability(tripId: string, userId: string, day:
 export async function castCloudVote(tripId: string, poll: Poll, index: number) {
   const choices = poll.multiple ? poll.choices?.includes(index) ? poll.choices.filter(choice => choice !== index) : [...poll.choices || [], index] : poll.choice === index ? [] : [index]
   const result = await cloud!.rpc('cast_vote', { tid: tripId, pid: poll.id, choices })
+  if (result.error) throw result.error
+}
+
+export async function submitCloudBallot(tripId: string, poll: Poll, options: number[]) {
+  const result = await cloud!.rpc('cast_vote', { tid: tripId, pid: poll.id, choices: options })
   if (result.error) throw result.error
 }
