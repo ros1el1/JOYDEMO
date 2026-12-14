@@ -1,3 +1,4 @@
+import { guatemala2027 } from './guatemala2027'
 import { hillCountry, recapDestinations, travelCovers } from './travelPhotos'
 
 export type RSVP = 'confirmed' | 'in' | 'maybe' | 'invited' | 'out'
@@ -108,8 +109,14 @@ export const lisbon: Trip = {
   tags: ['Food', 'Culture'], people: [me, jess, ana, priya, tessa, hannah], icon: '🚋',
 }
 
-export type Template = { id: string; title: string; destination: string; cover: string[]; length: number; budget: string; season: string; group: string; tags: string[]; summary: string; notes?: string; items: Activity[] }
+export type Template = { id: string; title: string; destination: string; cover: string[]; length: number; budget: string; season: string; group: string; tags: string[]; summary: string; notes?: string; items: Activity[];
+  sample?: {
+    start: string; end: string; packing: string[]; references: Pin[];
+    stays: (Pick<Stay, 'name' | 'address' | 'bookingUrl'> & { checkInDay: number; checkOutDay: number })[];
+  };
+}
 export const templates: Template[] = [
+  guatemala2027,
   {
     id: 'guatemala', title: 'Five days in Guatemala', destination: 'Guatemala', cover: cityCovers.guatemala, length: 5, budget: '$350–650', season: 'November–April', group: '2–6 friends', tags: ['Adventure', 'Culture', 'Food'],
     summary: 'Two nights in Antigua, two nights on Lake Atitlán, and a little room to slow down in between.',

@@ -520,3 +520,9 @@ input[type="file"] {font-size:13px}
 .flight-cabin {display:grid;gap:14px;justify-items:center;padding:25px 12px;background:#dce6db;border:1px solid #9bae9f;border-radius:60px 60px 24px 24px}
 .flight-cabin .flight-seats {width:100%;gap:9px 20px}
 .flight-cabin .flight-seat {background:#fff;border:1px solid #c6d4c7}
+
+.sample-reference img {display:block;max-width:100%;width:auto;max-height:700px;height:auto;object-fit:contain;border-radius:12px;justify-self:start}
+.sample-reference p {white-space:pre-line}
+.sample-packing {padding-left:1.3em}
+.template-stop:has(p) {align-items:flex-start}
+.template-stop p {margin-top:4px}

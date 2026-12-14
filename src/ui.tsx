@@ -4,7 +4,7 @@ import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { CalendarDays, Check, ChevronLeft, CircleDashed, Clock3, Globe, House, MapPin, UserRound, X } from 'lucide-react'
 import type { Activity, Person, PlanningMode, Status, Trip } from './data'
 
-export const dates = (trip: Trip) => trip.dateLabel || (trip.start ? format(parseISO(trip.start), 'MMM d') + (trip.end && trip.start !== trip.end ? '–' + format(parseISO(trip.end), trip.start.slice(0, 7) === trip.end.slice(0, 7) ? 'd' : 'MMM d') : '') : 'Dates TBD')
+export const dates = (trip: Pick<Trip, 'start' | 'end' | 'dateLabel'>) => trip.dateLabel || (trip.start ? format(parseISO(trip.start), 'MMM d') + (trip.end && trip.start !== trip.end ? '–' + format(parseISO(trip.end), trip.start.slice(0, 7) === trip.end.slice(0, 7) ? 'd' : 'MMM d') : '') : 'Dates TBD')
 export function statusOf(trip: Trip): Status {
   if (['nyc', 'sf', 'asia', 'paris'].includes(trip.id) || !trip.start || !trip.end || trip.status !== 'Confirmed') return trip.status
   const now = new Date()

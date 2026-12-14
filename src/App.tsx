@@ -28,7 +28,7 @@ import { cloud, castCloudVote, submitCloudBallot, changeCloudTrip, loadTrips, sa
 const demo = !cloud
 const publicOrigin = (import.meta.env.VITE_PUBLIC_ORIGIN || location.origin).replace(/\/$/, '')
 const demoTrips = [nyc, austin, lisbon, ...pastTrips]
-const validImage = (url: string) => Object.values(images).includes(url) || travelPhotoPaths.has(url)
+const validImage = (url: string) => Object.values(images).includes(url) || travelPhotoPaths.has(url) || templates.some(template => template.sample && template.cover.includes(url))
 function previewShape(trip: Trip, details: boolean): Trip {
   const cover = trip.cover.filter(validImage)
   return { ...blankTrip(trip.id, trip.name), inviteCode: undefined, destination: trip.destination, type: trip.type,

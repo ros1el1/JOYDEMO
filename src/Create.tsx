@@ -13,7 +13,7 @@ export function CreateTrip({ template, previous, initialMode, person, close, sav
   const [mode, setMode] = useState(initialMode)
   const [step, setStep] = useState(0)
   const [name, setName] = useState(template?.title || '')
-  const [type, setType] = useState('TBD')
+  const [type, setType] = useState(template?.sample ? 'Friends' : 'TBD')
   const [destination, setDestination] = useState(template?.destination || '')
   const [tags, setTags] = useState(template?.tags || [])
   const [custom, setCustom] = useState('')
@@ -21,10 +21,10 @@ export function CreateTrip({ template, previous, initialMode, person, close, sav
   const [icon, setIcon] = useState('')
   const [coverPhoto, setCoverPhoto] = useState('')
   const [shuffle, setShuffle] = useState(0)
-  const [start, setStart] = useState('')
-  const [end, setEnd] = useState('')
+  const [start, setStart] = useState(template?.sample?.start || '')
+  const [end, setEnd] = useState(template?.sample?.end || '')
   const [length, setLength] = useState(template?.length || 3)
-  const [targetMonth, setTargetMonth] = useState('')
+  const [targetMonth, setTargetMonth] = useState(template?.sample?.start.slice(0, 7) || '')
   const [budget, setBudget] = useState('')
   const [currency, setCurrency] = useState('USD')
   const [planningMode, setPlanningMode] = useState<PlanningMode>('collaborate')
@@ -46,14 +46,22 @@ export function CreateTrip({ template, previous, initialMode, person, close, sav
     }
     const basic = blankTrip(uid(), name.trim())
     const tripLength = idea ? length : calculated || length
-    const items = template ? remixItems(template.items).map(item => ({ ...item, day: idea || item.day >= tripLength ? -1 : item.day })) : []
+    const sample = template?.sample
+    const items = (sample ? template.items.filter(item => item.kind !== 'Stay').map(item => ({ ...item, id: uid() })) :
+      template ? remixItems(template.items) : []).map(item => ({ ...item, day: idea || item.day >= tripLength ? -1 : item.day }))
+    const stays = !idea && sample ? sample.stays.filter(stay => stay.checkInDay < tripLength).map(({ checkInDay, checkOutDay, ...stay }) => ({
+      ...stay, id: uid(), checkInDate: start ? format(addDays(parseISO(start), checkInDay), 'yyyy-MM-dd') : undefined,
+      checkOutDate: start && checkOutDay < tripLength ? format(addDays(parseISO(start), checkOutDay), 'yyyy-MM-dd') : undefined,
+    })) : undefined
     setFiling(true)
     try {
       await save({ ...basic, type, destination: destination.trim(), status: idea ? 'Idea' : 'Planning',
         start: idea ? '' : start, end: idea ? '' : end || (start && format(addDays(parseISO(start), tripLength - 1), 'yyyy-MM-dd')),
         length: tripLength, targetMonth: idea ? targetMonth : undefined,
         planningBy: idea && targetMonth ? format(subMonths(parseISO(targetMonth + '-01'), 2), 'yyyy-MM') : undefined,
-        planningMode, currency, tags, cover, note: template?.notes, icon: icon || undefined, people: [person], items,
+        planningMode, currency, tags, cover, note: template?.notes, icon: icon || undefined, people: [person], items, stays,
+        pins: sample?.references || basic.pins,
+        packing: sample?.packing.map(label => ({ id: uid(), label, done: false, section: 'personal' as const, personal: true })) || basic.packing,
       }, idea ? '' : budget)
     } finally { setFiling(false) }
   }

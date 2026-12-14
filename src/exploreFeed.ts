@@ -13,7 +13,7 @@ const travelInfo: Record<string, { types: string[]; drives?: Drive[] }> = {
   'joshua-tree': { types: ['Friends', 'Couples', 'Family', 'Celebration'], drives: [
     { homes: ['los angeles'], duration: '2½–3½ hours' }, { homes: ['san diego'], duration: '2½–3½ hours' }, { homes: ['palm springs'], duration: '45–75 minutes' },
   ] },
-  guatemala: { types: ['Friends', 'Couples'] }, lisbon: { types: ['Solo', 'Couples', 'Friends'] },
+  guatemala: { types: ['Friends', 'Couples'] }, 'guatemala-2027': { types: ['Friends'] }, lisbon: { types: ['Solo', 'Couples', 'Friends'] },
   'new-york': { types: ['Friends', 'Celebration', 'Solo', 'Work + play'] }, singapore: { types: ['Family', 'Solo', 'Friends'] },
   phuket: { types: ['Couples', 'Friends', 'Celebration', 'Family'] }, bali: { types: ['Couples', 'Solo', 'Friends'] },
   'los-angeles': { types: ['Friends', 'Celebration', 'Family'] }, venice: { types: ['Couples', 'Solo', 'Family'] },
@@ -48,7 +48,7 @@ export function rankedTrips({ query, selected, city, styles, history, trending }
   const origin = explicitOrigin || city
   const request = explicitOrigin ? input.replace(new RegExp('\\b(?:from|near) ' + explicitOrigin + '\\b'), '') : input
   const intents = terms.filter(([pattern]) => pattern.test(input)).map(([, tag]) => tag)
-  const keywords = request.split(/\s+/).filter(word => /\p{L}/u.test(word) && !generic.test(word))
+  const keywords = request.split(/\s+/).filter(word => (/\p{L}/u.test(word) || /^(?:19|20)\d{2}$/.test(word)) && !generic.test(word))
   const signal = history.flatMap(trip => trip.tags)
   const results = templates.flatMap(template => {
     const tags = tagsFor(template)

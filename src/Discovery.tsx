@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { addDays, addMonths, endOfMonth, format, parseISO, startOfMonth } from 'date-fns'
 import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Compass, Download, Globe, ImagePlus, MapPin, Plane, Play, Search, Share, Sparkles } from 'lucide-react'
 import { dayBlocks, images, me, templates, tripTypes, vibes, type Person, type Template, type Trip, profileDefault } from './data'
-import { Avatar, Badge, Cover, External, Header, Segmented, dates, flights, googleRoute, safeUrl, statusOf, readPhoto } from './ui'
+import { Avatar, Badge, Cover, External, Header, Segmented, dates, flights, googleRoute, safeUrl, statusOf, readPhoto, timeLabel } from './ui'
 import type { Notify, OpenSheet } from './Planner'
 import { useStored } from './storage'
 import { Emoji } from './Emoji'
@@ -38,7 +38,7 @@ export function Explore({ go, profile, trips }: { go: (path: string) => void; pr
       const drive = driveFrom(template, origin)
       return <button key={template.id} className="card template-card" onClick={() => go('/world/' + template.id)}>
         <Cover photos={exploreCover(template, photoTrips)} small />
-        <div><div className="row-between"><h2>{template.destination} · {template.tags.slice(0, 2).join(', ')}</h2><ChevronRight size={20} /></div>
+        <div><div className="row-between"><h2>{template.sample ? template.title : template.destination + ' · ' + template.tags.slice(0, 2).join(', ')}</h2><ChevronRight size={20} /></div>
           <p>{template.length} days · {template.group}</p>
           {drive ? <small>Typical drive from {origin} · {drive}</small> : origin && <small>Compare roundtrip flights from {origin}</small>}
           {template.budget !== 'Varies' && <small>Estimated ground costs · {template.budget} per person</small>}
@@ -49,6 +49,7 @@ export function Explore({ go, profile, trips }: { go: (path: string) => void; pr
   </div>
 }
 export function exploreCover(template: Template, trips: Trip[]) {
+  if (template.sample) return template.cover
   const destination = template.destination.toLowerCase()
   const city = (value: string) => value.split(',')[0].trim().toLowerCase().replace(/\bnyc\b|new york city/, 'new york')
   const photos = trips.filter(trip => statusOf(trip) !== 'Cancelled').flatMap(trip => (trip.photos || [])
@@ -58,16 +59,39 @@ export function exploreCover(template: Template, trips: Trip[]) {
 }
 export function TemplateScreen({ template, go, use, saveIdea, suggest, city }: { template: Template; go: (path: string) => void; use: () => void; saveIdea: () => void; suggest: () => void; city: string }) {
   const drive = driveFrom(template, city)
-  return <div className="screen"><Header title={template.title} subtitle={template.length + ' days · ' + template.group} back={() => go('/world')} />
+  const sample = template.sample
+  const dateRange = sample ? dates(sample) + format(parseISO(sample.end), ', yyyy') : ''
+  return <div className="screen"><Header title={template.title} subtitle={[dateRange, template.length + ' days', template.group].filter(Boolean).join(' · ')} back={() => go('/world')} />
     <div className="card cover-card"><Cover photos={template.cover} /></div>
     <div className="stack"><p>{template.summary}</p><div className="chips">{template.tags.map(tag => <span key={tag} className="chip static">{tag}</span>)}</div></div>
     <div className="card compact stack"><div className="row-between"><span>Best time to travel</span><strong>{template.season}</strong></div><div className="row-between"><span>Typical ground costs</span><strong>{template.budget === 'Varies' ? 'Varies' : template.budget + ' / person'}</strong></div>{template.notes && <p className="muted">{template.notes}</p>}</div>
     {city && (drive ? <External href={googleRoute([city, template.destination])}>Typical drive from {city} · {drive}</External>
       : <External href={flights(city, template.destination)}>Compare roundtrip flights from {city}</External>)}
     <div className="button-row"><button className="primary" onClick={use}>Start planning with this itinerary</button><button className="btn-outline" onClick={saveIdea}>Save trip idea</button><button className="btn-outline" onClick={suggest}>Add activities to a trip</button></div>
+    {sample && <a href="#sample-references" className="text-button left">See the source photos and notes</a>}
     <h2 className="eyebrow">Sample itinerary</h2>
     <div className="stack">{Array.from({ length: template.length }, (_, day) => <section className="card compact stack" key={day}>
-      <h3>Day {day + 1}</h3>{template.items.filter(item => item.day === day).sort((a, b) => dayBlocks.indexOf(a.block) - dayBlocks.indexOf(b.block)).map(item => <div key={item.id} className="template-stop"><span className="icon-tile"><MapPin size={15} /></span><div><strong>{item.title}</strong><small>{item.block} · {item.area || template.destination}</small></div></div>)}</section>)}</div>
+      <h3>{sample ? format(addDays(parseISO(sample.start), day), 'EEEE, MMM d') : 'Day ' + (day + 1)}</h3>
+      {template.items.filter(item => item.day === day).sort((a, b) => {
+        if (sample && a.time && !b.time) return -1
+        if (sample && b.time && !a.time) return 1
+        return dayBlocks.indexOf(a.block) - dayBlocks.indexOf(b.block)
+      }).map(item => <div key={item.id} className="template-stop">
+        <span className="icon-tile"><MapPin size={15} /></span>
+        <div><strong>{item.title}</strong><small>{timeLabel(item.time) || item.block} · {item.area || template.destination}</small>
+          {sample && item.notes && <p>{item.notes}</p>}
+          {sample && <External href={safeUrl(item.bookingUrl || item.url)} className="text-button left">View listing</External>}
+        </div>
+      </div>)}</section>)}</div>
+    {sample && <>
+      <section className="card compact stack"><h2>Packing note</h2><ul className="sample-packing">{sample.packing.map(label => <li key={label}>{label}</li>)}</ul></section>
+      <h2 id="sample-references" className="eyebrow">Photos and notes from the itinerary</h2>
+      {sample.references.map(reference => <figure className="card compact stack sample-reference" key={reference.id}>
+        <figcaption><h3>{reference.title}</h3><small>{reference.source}</small></figcaption>
+        {reference.photo && <img src={photoPath(reference.photo)} alt={reference.title} loading="lazy" />}
+        <p>{reference.note}</p>
+      </figure>)}
+    </>}
   </div>
 }
 const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
