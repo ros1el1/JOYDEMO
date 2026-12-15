@@ -17,7 +17,7 @@ function transportReferences(entries?: Arrival[]) {
   return entries?.map(entry => ({ ...entry, person: reference(entry.person), companions: entry.companions?.map(reference) }))
 }
 export function sharedPayload(trip: Trip) {
-  const { people: _people, inviteCode: _invite, shareCode: _share, availability: _availability, ...fields } = trip
+  const { people: _people, inviteCode: _invite, shareCode: _share, availability: _availability, inviteSnapshotItemIds: _snapshot, ...fields } = trip
   return {
     ...fields,
     arrivals: transportReferences(trip.arrivals), departures: transportReferences(trip.departures),

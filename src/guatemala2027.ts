@@ -1,6 +1,7 @@
 import type { Activity, Block, Template } from './data'
 
-const casaPhoto = '/images/guatemala-2027-casa-del-mundo.webp'
+import casaPhoto from '../.fixtures/guatemala-2027/guatemala-2027-casa-del-mundo.webp?inline'
+import antiguaBooking from '../.fixtures/guatemala-2027/guatemala-2027-antigua-booking.webp?inline'
 const casaTips = [
   'The most gorgeous hotel on the lake.',
   'You can swim here. The water is so nice.',
@@ -17,7 +18,7 @@ export const guatemala2027: Template = {
   id: 'guatemala-2027',
   title: 'Guatemala 2027',
   destination: 'Guatemala',
-  cover: [casaPhoto, '/images/guatemala.webp', '/images/atitlan.webp'],
+  cover: ['/images/guatemala.webp', '/images/atitlan.webp', '/images/vibe-culture.webp'],
   length: 6,
   budget: 'Varies',
   season: 'February',
@@ -36,7 +37,7 @@ export const guatemala2027: Template = {
     references: [
       { id: 'gt27-casa-reference', category: 'itinerary', extracted: [], title: 'Casa del Mundo in the photo', photo: casaPhoto, source: 'emily 🦋 · A guide to the towns around Lake Atitlán · October 26, 2025',
         note: casaTips },
-      { id: 'gt27-antigua-reference', category: 'itinerary', extracted: [], title: 'Lura Antigua booking details', photo: '/images/guatemala-2027-antigua-booking.webp', source: 'Booking screenshot in the itinerary',
+      { id: 'gt27-antigua-reference', category: 'itinerary', extracted: [], title: 'Lura Antigua booking details', photo: antiguaBooking, source: 'Booking screenshot in the itinerary',
         note: 'The planning note lists $75.70 per person and free cancellation through January 31, 2027. The screenshot shows four beds in a standard 15-bed mixed dorm, with nightly totals of $132.93 and $167.35. Total price $300.28. Total paid $80.41. GTQ 2,181.41 payable to the property. Local taxes of GTQ 494.75 are paid directly to the property. The property may charge ahead of arrival.' },
       { id: 'gt27-lake-towns', category: 'itinerary', extracted: [], title: 'Lake Atitlán town guide', source: 'Itinerary notes',
         note: '🌃 Nightlife or busier town · 🌅 Nature and quieter evenings\n\n🌃 San Pedro La Laguna — Backpacker base with restaurants and easy access to other towns. The itinerary favors swimming elsewhere.\n🌅 San Marcos La Laguna — Swimming, Cerro Tzankujil, matcha and croissants at Circles Bakery, yoga at Eagle’s Nest, and thrifting. The itinerary notes little nightlife and tuk-tuks stopping around 7 PM.\nSanta Cruz La Laguna — Recommended base for kayaking and paddleboarding. Free Cerveza hostel was recommended.\n🌃 Panajachel — Likely drop-off town. Good for thrift shopping and nightlife. The itinerary favors swimming elsewhere.\nSanta Catarina Palopó — A more local stop about 15 minutes from Panajachel per the itinerary. Tzununá is another option. Check current transport and swimming conditions.' },

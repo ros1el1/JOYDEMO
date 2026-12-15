@@ -13,7 +13,7 @@ import { blockForTime, itineraryStops, placeHref, type ItineraryStop } from './i
 import { TripShortcuts } from './TripShortcuts'
 import { activityDuration, reservationLink } from './reservations'
 import { budgetSummary, highestEstimate, starterItinerary } from './planning'
-import { dayISO, dayName, External, calendarUrl, googleRoute, googleSearch, safeUrl, Segmented, timeLabel } from './ui'
+import { dayISO, dayName, External, calendarUrl, googleRoute, googleSearch, safeUrl, timeLabel } from './ui'
 
 export type ChangeTrip = (change: (trip: Trip) => Trip) => void
 export type OpenSheet = (title: string, render: (close: () => void) => ReactNode) => void
@@ -153,14 +153,14 @@ export function mapSheet(open: OpenSheet, trip: Trip, day?: number, includeIdeas
     </div>
   })
 }
-function SortableItem({ item, children, onOpen, onLike, onRemove, readOnly }: { item: ItineraryStop; children?: ReactNode; onOpen: () => void; onLike: () => void; onRemove?: () => void; readOnly?: boolean }) {
+function SortableItem({ item, children, onOpen, onLike, onRemove, readOnly }: { item: ItineraryStop; children?: ReactNode; onOpen: () => void; onLike?: () => void; onRemove?: () => void; readOnly?: boolean }) {
   const sort = useSortable({ id: item.id, disabled: readOnly })
-  return <article ref={sort.setNodeRef} style={{ transform: CSS.Transform.toString(sort.transform), transition: sort.transition }} className={`card itinerary-item ${sort.isDragging ? 'dragging' : ''}`}>
+  return <article ref={sort.setNodeRef} style={{ transform: CSS.Transform.toString(sort.transform), transition: sort.transition }} className={`card itinerary-item ${item.source ? 'automatic-stop' : ''} ${sort.isDragging ? 'dragging' : ''}`}>
     <div className="item-main">
       {!readOnly && <button ref={sort.setActivatorNodeRef} type="button" aria-label={'Reorder ' + item.title} className="grip icon-button" {...sort.attributes} {...sort.listeners}><GripVertical size={20} /></button>}
-      <button className="item-copy" onClick={onOpen}><strong>{item.title}</strong>{item.draft && <span className="draft-label">Draft</span>}<small>{[timeLabel(item.time), item.source ? item.area : item.area || item.address, item.source ? item.address || item.notes : item.price].filter(Boolean).join(' · ') || (item.day < 0 ? 'Unscheduled idea' : item.kind || 'Activity')}</small></button>
+      <button className="item-copy" onClick={onOpen}><strong>{item.title}</strong>{item.draft && <span className="draft-label">Draft</span>}<small>{[item.day === -2 ? item.date : undefined, timeLabel(item.time), item.source ? item.area : item.area || item.address, item.source ? item.address || item.notes : item.price].filter(Boolean).join(' · ') || (item.day < 0 ? 'Unscheduled idea' : item.kind || 'Activity')}</small></button>
       {item.booked && <Check size={18} className="success-text" aria-label="Booked" />}
-      {!readOnly && <button className={'like-button ' + (item.liked ? 'liked' : '')} aria-pressed={!!item.liked} onClick={onLike} aria-label={'Like ' + item.title}><ThumbsUp size={16} /> {item.votes || 0}</button>}
+      {!readOnly && onLike && <button className={'like-button ' + (item.liked ? 'liked' : '')} aria-pressed={!!item.liked} onClick={onLike} aria-label={'Like ' + item.title}><ThumbsUp size={16} /> {item.votes || 0}</button>}
       {onRemove && <button className="icon-button compact-icon" aria-label={'Remove ' + item.title} onClick={onRemove}><X size={18} /></button>}
     </div>{children}
   </article>
@@ -211,19 +211,8 @@ export function confirmRemove(open: OpenSheet, trip: Trip, change: ChangeTrip, n
   </div>)
 }
 
-function DayTimeline({ items, activate }: { items: ItineraryStop[]; activate: (item: ItineraryStop) => void }) {
-  const timed = items.filter(item => item.time).sort((a, b) => a.time!.localeCompare(b.time!))
-  const untimed = items.filter(item => !item.time)
-  return <div className="stack" aria-label="Day timeline">
-    {timed.map(item => <div key={item.id} className="timeline-stop"><time>{timeLabel(item.time)}</time>
-      <button className="card list-link" onClick={() => activate(item)}><span><strong>{item.title}</strong><small>{[activityDuration(item), item.area || item.address].filter(Boolean).join(' · ')}</small></span></button></div>)}
-    {!!untimed.length && <><h3 className="eyebrow">Flexible times</h3>{untimed.map(item => <button key={item.id} className="card list-link" onClick={() => activate(item)}><span><strong>{item.title}</strong><small>{item.block}</small></span></button>)}</>}
-  </div>
-}
-
 export function Itinerary({ trip, change, open, notify, go, readOnly, canEdit = true, budget, budgetBand, shortcutOwner, vote, ballot, initialDay }: PlannerProps & { initialDay?: number }) {
   const [day, setDay] = useState(initialDay ?? (trip.id === 'nyc' ? 1 : 0))
-  const [view, setView] = useState('List')
   const [generating, setGenerating] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const stops = itineraryStops(trip)
@@ -232,6 +221,16 @@ export function Itinerary({ trip, change, open, notify, go, readOnly, canEdit = 
   const hasItinerary = trip.items.some(item => item.day >= 0)
   const board = '/trip/' + trip.id + '/ideas'
   const editable = !readOnly && canEdit
+  const hideStop = (item: ItineraryStop) => open('Remove from itinerary?', close => <div className="stack">
+    <p>{item.title} will be hidden from the itinerary. Its details will still be available under {item.source === 'stay' ? 'Stay' : 'People'}.</p>
+    <button className="primary" onClick={() => {
+      change(current => ({ ...current, hiddenItineraryStops: [...new Set([...(current.hiddenItineraryStops || []), item.id])] }))
+      close()
+      notify('Removed from itinerary.', () => change(current => ({
+        ...current, hiddenItineraryStops: current.hiddenItineraryStops?.filter(id => id !== item.id),
+      })))
+    }}>Remove from itinerary</button>
+  </div>)
   const openAdd = () => open(day < 0 ? 'Add to this trip' : 'Add to ' + dayName(trip, day), () => <div className="stack">
     <button className="primary" onClick={() => editActivity(open, trip, change, notify, editable ? day : -1, 'Morning', undefined, budget, budgetBand, { ideasOnly: !editable })}><Plus size={17} /> {editable ? 'Add activity' : 'Propose an activity'}</button>
     <button className="btn-outline" onClick={() => go('/trip/' + trip.id + '/recommended')}>Recommended</button>
@@ -266,16 +265,14 @@ export function Itinerary({ trip, change, open, notify, go, readOnly, canEdit = 
     <div className="day-controls"><div className="horizontal day-tabs">
       {Array.from({ length: trip.length }, (_, index) => <button key={index} className="btn-outline" aria-pressed={day === index} onClick={() => { if (day !== index) go('/trip/' + trip.id + '/plan/day/' + index) }}>{dayName(trip, index)}</button>)}
     </div></div>
-    <div className="row-between"><Segmented label="Itinerary view" options={['List', 'Timeline']} value={view} onChange={setView} />
-      {editable && day >= 0 && items.some(item => !item.source) && <button className="text-button" onClick={() => confirmRemove(open, trip, change, notify, items.filter(item => !item.source).map(item => item.id), undefined, true)}>Clear day</button>}</div>
+    {editable && day >= 0 && items.some(item => !item.source) && <button className="text-button clear-day" onClick={() => confirmRemove(open, trip, change, notify, items.filter(item => !item.source).map(item => item.id), undefined, true)}>Clear day</button>}
     {conflicts(items) && <p className="notice">Some activities overlap. Check their start times.</p>}
     {!items.length && !poll && <div className="card empty"><List /><h3>{day === -1 ? 'No ideas saved yet' : 'Nothing planned yet'}</h3><p>{day === -1 ? 'Save places here before picking a day.' : 'Start with a place, meal, or activity.'}</p>
       {!readOnly && <div className="button-row">
         {editable && !hasItinerary && <button className="primary" onClick={() => void generate()} disabled={generating}><Sparkles size={17} /> {generating ? 'Generating itinerary…' : 'Generate draft itinerary'}</button>}
         <button className="btn-outline" onClick={openAdd}><Plus size={18} /> {editable ? 'Add activity' : 'Propose activity'}</button>
       </div>}</div>}
-    {view === 'Timeline' && !!items.length && <DayTimeline items={items} activate={activate} />}
-    {(view === 'List' || !!poll) && <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={({ active, over }) => {
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={({ active, over }) => {
       if (!editable || !over || active.id === over.id) return
       const moved = ordered.find(item => item.id === active.id); const target = ordered.find(item => item.id === over.id)
       if (!moved || !target || moved.source || target.source) return
@@ -285,7 +282,7 @@ export function Itinerary({ trip, change, open, notify, go, readOnly, canEdit = 
     }}>
     <SortableContext items={ordered.filter(item => !item.source).map(item => item.id)} strategy={verticalListSortingStrategy}>
       {(day === -1 ? [undefined] : dayBlocks).map(block => {
-        const group = view === 'Timeline' ? [] : block ? items.filter(item => item.block === block) : items
+        const group = block ? items.filter(item => item.block === block) : items
         const automatic = group.filter(item => item.source)
         const arranged = [...group.filter(item => !item.source)]
         for (const item of automatic) {
@@ -296,14 +293,14 @@ export function Itinerary({ trip, change, open, notify, go, readOnly, canEdit = 
         if (!group.length && !showPoll) return null
         return <section className="day-block" key={block || 'ideas'}><div className="row-between"><h3 className="eyebrow">{block || 'Ideas tray'}</h3></div>
           {showPoll && <PollCard poll={poll} vote={!readOnly ? index => vote ? vote(poll, index) : cast(change, poll.id, index) : undefined} submit={!readOnly && ballot ? options => ballot(poll, options) : !readOnly && !vote ? options => patchPoll(change, poll.id, current => ({ ...current, choice: options[0] })) : undefined} suggest={!readOnly ? () => suggestOption(open, change, poll, notify) : undefined} />}
-          {arranged.map(item => <SortableItem item={item} key={item.id} readOnly={!editable || !!item.source} onOpen={() => activate(item)} onRemove={editable && !item.source ? () => confirmRemove(open, trip, change, notify, [item.id]) : undefined} onLike={() => like(item.id)}>
+          {arranged.map(item => <SortableItem item={item} key={item.id} readOnly={!editable || !!item.source} onOpen={() => activate(item)} onRemove={editable ? () => item.source ? hideStop(item) : confirmRemove(open, trip, change, notify, [item.id]) : undefined} onLike={() => like(item.id)}>
             {!!item.backups?.length && editable && <div className="backups"><button className="text-button left" onClick={() => planB(open, item, change, notify, trip.destination)}>Swap or see alternatives</button></div>}
           </SortableItem>)}
         </section>
       })}
-    </SortableContext></DndContext>}
+    </SortableContext></DndContext>
     {day === 0 && stops.some(item => item.source && item.day === -2) && <div className="stack"><h3 className="eyebrow">Outside itinerary dates</h3>
-      {stops.filter(item => item.source && item.day === -2).map(item => <button key={item.id} className="card list-link" onClick={() => go('/trip/' + trip.id + '/' + item.source)}><span><strong>{item.title}</strong><small>{[item.date, item.area].filter(Boolean).join(' · ')}</small></span></button>)}</div>}
+      {stops.filter(item => item.source && item.day === -2).map(item => <SortableItem key={item.id} item={item} readOnly onOpen={() => activate(item)} onRemove={editable ? () => hideStop(item) : undefined} />)}</div>}
     <div className="button-row itinerary-actions">
       {items.length > 0 && day >= 0 && <button className="btn-outline" onClick={() => mapSheet(open, trip, day)}><Map size={18} /> Map this day</button>}
       {!readOnly && <button className="primary" onClick={openAdd}><Plus size={18} /> {editable ? 'Add' : 'Propose'}</button>}

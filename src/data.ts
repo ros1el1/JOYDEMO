@@ -1,4 +1,3 @@
-import { guatemala2027 } from './guatemala2027'
 import { hillCountry, recapDestinations, travelCovers } from './travelPhotos'
 
 export type RSVP = 'confirmed' | 'in' | 'maybe' | 'invited' | 'out'
@@ -21,12 +20,14 @@ export type PackingItem = { id?: string; label: string; done: boolean; assigned?
 export type TripPhoto = { id: string; src: string; caption?: string; place?: string; category?: string; owner?: string }
 export type Stay = { id?: string; name: string; address?: string; bookingUrl?: string; room?: string; wifi?: string; checkIn?: string; checkInDate?: string; checkInTime?: string; checkOutDate?: string; checkOutTime?: string }
 export type PlanningMode = 'collaborate' | 'host'
+export type TripTask = { id: string; label: string; done: boolean }
 export type Trip = {
   id: string; name: string; destination: string; type: string; status: Status; start: string; end: string; length: number;
   cover: string[]; tags: string[]; people: Person[]; items: Activity[]; polls: Poll[]; pins: Pin[]; packing: PackingItem[];
   expenses: { label: string; amount: number; payer: string; split?: Record<string, number> }[]; note?: string; label?: string; icon?: string; dateLabel?: string;
   month?: number; dateShort?: string; arrivals?: Arrival[]; departures?: Arrival[]; playlist?: string; photos?: TripPhoto[]; stay?: string; flightBudget?: string; currency?: string; archived?: boolean;
   stayDetails?: Stay; stays?: Stay[]; targetMonth?: string; planningBy?: string; planningMode?: PlanningMode;
+  todos?: TripTask[]; hiddenItineraryStops?: string[]; inviteSnapshotItemIds?: string[];
   availability?: Record<string, 'free' | 'maybe' | 'busy'>; inviteCode?: string; shareCode?: string;
 }
 export const uid = () => crypto.randomUUID()
@@ -51,6 +52,11 @@ export const cityCovers = {
   austin: [images.austin, images.coffee, images.pizza],
 }
 export const coverFor = travelCovers
+export const isReferenceScreenshot = (path: string) => /^\/images\/guatemala-2027-/.test(path)
+export function tripCover(trip: Pick<Trip, 'cover' | 'destination' | 'tags' | 'type'>) {
+  const photos = trip.cover.filter(photo => !isReferenceScreenshot(photo))
+  return [...photos, ...coverFor(trip.destination, trip.tags, trip.type).filter(photo => !photos.includes(photo))].slice(0, 3)
+}
 const option = (label: string, detail: string, votes: number) => ({ label, detail, votes })
 export const lunch: Poll = { id: 'nyc-lunch', question: 'Lunch', kind: 'activity', day: 1, time: '12:30', deadline: 'Vote by 8 PM', choice: 0, options: [option('L’industrie pizza', 'West Village, $', 3), option('Chelsea Market', 'Chelsea, $$', 2)] }
 const tripDefaults = {
@@ -116,7 +122,6 @@ export type Template = { id: string; title: string; destination: string; cover: 
   };
 }
 export const templates: Template[] = [
-  guatemala2027,
   {
     id: 'guatemala', title: 'Five days in Guatemala', destination: 'Guatemala', cover: cityCovers.guatemala, length: 5, budget: '$350–650', season: 'November–April', group: '2–6 friends', tags: ['Adventure', 'Culture', 'Food'],
     summary: 'Two nights in Antigua, two nights on Lake Atitlán, and a little room to slow down in between.',

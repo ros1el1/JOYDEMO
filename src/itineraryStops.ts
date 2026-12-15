@@ -25,13 +25,14 @@ export function itineraryStops(trip: Trip): ItineraryStop[] {
     return day >= 0 && day < trip.length ? day : -2
   }
 
-  const lodging: ItineraryStop[] = stays.flatMap(stay => {
+  const lodging: ItineraryStop[] = stays.flatMap((stay, index) => {
+    const stayId = stay.id || 'stay-' + index
     const time = stay.checkInTime || bookingClock(stay.checkIn || '') || undefined
     const shared = { kind: 'Stay', source: 'stay' as const, area: stay.name, address: stay.address }
-    const checkIn: ItineraryStop = { ...shared, id: 'check-in-' + stay.id, title: 'Arrive and check-in',
+    const checkIn: ItineraryStop = { ...shared, id: 'check-in-' + stayId, title: 'Arrive and check-in',
       day: dayFor(stay.checkInDate, 0), date: stay.checkInDate, block: time ? blockForTime(time) : 'Afternoon', time }
     if (!stay.checkOutDate && !stay.checkOutTime) return [checkIn]
-    return [checkIn, { ...shared, id: 'check-out-' + stay.id, title: 'Check out', date: stay.checkOutDate,
+    return [checkIn, { ...shared, id: 'check-out-' + stayId, title: 'Check out', date: stay.checkOutDate,
       day: dayFor(stay.checkOutDate, trip.length - 1), block: stay.checkOutTime ? blockForTime(stay.checkOutTime) : 'Morning', time: stay.checkOutTime }]
   })
 
@@ -81,7 +82,7 @@ export function itineraryStops(trip: Trip): ItineraryStop[] {
     if (item.kind === 'Stay' && /check[ -]?(?:in|out)/i.test(item.title)) return !covered.has(item.day + ':stay')
     if (item.kind === 'Travel' && /^(?:arrival and getting settled|check out and depart)$/i.test(item.title)) return !covered.has(item.day + ':travel') && !covered.has(item.day + ':stay')
     return true
-  }), ...travel, ...lodging]
+  }), ...[...travel, ...lodging].filter(stop => !trip.hiddenItineraryStops?.includes(stop.id))]
 }
 
 export function placeHref(item: Activity, destination: string) {

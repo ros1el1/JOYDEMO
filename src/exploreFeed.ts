@@ -13,7 +13,7 @@ const travelInfo: Record<string, { types: string[]; drives?: Drive[] }> = {
   'joshua-tree': { types: ['Friends', 'Couples', 'Family', 'Celebration'], drives: [
     { homes: ['los angeles'], duration: '2½–3½ hours' }, { homes: ['san diego'], duration: '2½–3½ hours' }, { homes: ['palm springs'], duration: '45–75 minutes' },
   ] },
-  guatemala: { types: ['Friends', 'Couples'] }, 'guatemala-2027': { types: ['Friends'] }, lisbon: { types: ['Solo', 'Couples', 'Friends'] },
+  guatemala: { types: ['Friends', 'Couples'] }, lisbon: { types: ['Solo', 'Couples', 'Friends'] },
   'new-york': { types: ['Friends', 'Celebration', 'Solo', 'Work + play'] }, singapore: { types: ['Family', 'Solo', 'Friends'] },
   phuket: { types: ['Couples', 'Friends', 'Celebration', 'Family'] }, bali: { types: ['Couples', 'Solo', 'Friends'] },
   'los-angeles': { types: ['Friends', 'Celebration', 'Family'] }, venice: { types: ['Couples', 'Solo', 'Family'] },

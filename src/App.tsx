@@ -1,14 +1,16 @@
 import { appPath, currentRoute } from './paths'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Download, Link2, Map, Plus, Share2, X } from 'lucide-react'
-import { austin, blankTrip, images, lisbon, me, nyc, pastTrips, profileDefault, templates, tulum, type Person, type RSVP, type Template, type Trip } from './data'
+import { austin, blankTrip, coverFor, images, lisbon, me, nyc, pastTrips, profileDefault, templates, tulum, type Person, type RSVP, type Template, type Trip } from './data'
 import { ActivityScreen, confirmRemove, Itinerary, mapSheet, SingleInput, type OpenSheet, type Notify, type PlannerProps } from './Planner'
-import { Budget, Overview, Packing, People, PreviewTrip, Today, Votes, openRsvp, type TripProps } from './TripViews'
+import { Budget, Overview, Packing, People, PreviewTrip, Today, ToDos, openRsvp, type TripProps } from './TripViews'
 import { Explore, exploreCover, Plans, ProfileForm, ProfileScreen, Recap, Rewind, Settings, TemplateScreen } from './Discovery'
-import { Header, Nav, PlanningAccess, Sheet, dates, statusOf } from './ui'
+import { Header, Nav, PlanningAccess, Sheet, dates, dayName, statusOf, timeLabel } from './ui'
 import Home from './Home'
 import { Emoji } from './Emoji'
 import { travelPhotoPaths } from './travelPhotos'
+import { itineraryStops } from './itineraryStops'
+import { activityDuration } from './reservations'
 import { CreateTrip } from './Create'
 import { IdeasBoard } from './Ideas'
 import { PhotoBoard, Playlist } from './TripExtras'
@@ -28,35 +30,46 @@ import { cloud, castCloudVote, submitCloudBallot, changeCloudTrip, loadTrips, sa
 const demo = !cloud
 const publicOrigin = (import.meta.env.VITE_PUBLIC_ORIGIN || location.origin).replace(/\/$/, '')
 const demoTrips = [nyc, austin, lisbon, ...pastTrips]
-const validImage = (url: string) => Object.values(images).includes(url) || travelPhotoPaths.has(url) || templates.some(template => template.sample && template.cover.includes(url))
-function previewShape(trip: Trip, details: boolean): Trip {
-  const cover = trip.cover.filter(validImage)
-  return { ...blankTrip(trip.id, trip.name), inviteCode: undefined, destination: trip.destination, type: trip.type,
-    status: trip.status, planningMode: trip.planningMode === 'host' ? 'host' : 'collaborate', start: trip.start, end: trip.end, length: trip.length, cover: cover.length === 3 ? cover : nyc.cover,
-    icon: trip.icon, people: details ? [] : trip.people.map(person => ({ initials: person.initials, name: person.name, rsvp: person.rsvp, role: person.role })),
-    items: trip.items.filter(item => item.day >= 0 && isRemixable(item)).map(item => ({ id: item.id, title: item.title, day: item.day, block: item.block, time: item.time, address: item.address, area: item.area, duration: item.duration, kind: item.kind })),
+const validImage = (url: string) => Object.values(images).includes(url) || travelPhotoPaths.has(url)
+function previewShape(trip: Trip, mode: 'join' | 'view') {
+  const invited = mode === 'join'
+  const cover = [...new Set([...trip.cover.filter(validImage), ...coverFor(trip.destination)])].slice(0, 3)
+  return { name: trip.name, destination: trip.destination, type: trip.type,
+    status: trip.status, planningMode: trip.planningMode === 'host' ? 'host' as const : 'collaborate' as const,
+    start: trip.start, end: trip.end, length: trip.length, cover, icon: trip.icon,
+    people: invited ? trip.people.map(({ initials, name, rsvp, role }) => ({ initials, name, rsvp, role })) : [],
+    items: itineraryStops(trip).flatMap((item, position) => {
+      if (item.day < 0 || item.day >= trip.length || (!invited && (item.source || !isRemixable(item)))) return []
+      const { id, title, day, block, time, duration, kind } = item
+      const privateLogistics = /^(stay|lodging|hotel)$/i.test(kind || '') || !!item.source
+      return [{ id: item.source ? 'invite-logistics-' + position : id, title, day, block, time, duration, kind,
+        address: privateLogistics ? undefined : item.address, area: privateLogistics ? undefined : item.area,
+        notes: invited && !privateLogistics ? item.notes : undefined }]
+    }),
   }
 }
-function readSnapshot(code: string): Trip | undefined {
+function readSnapshot(code: string, mode: 'join' | 'view', hash: string): Trip | undefined {
   try {
-    const data = location.hash.slice(1)
-    if (!data) return
-    const trip = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(data), character => character.charCodeAt(0)))) as Trip
+    if (!hash) return
+    const encoded = hash.slice(1).replaceAll('-', '+').replaceAll('_', '/')
+    const trip = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded), character => character.charCodeAt(0)))) as Trip
     if (typeof trip.name !== 'string' || (trip.icon != null && (typeof trip.icon !== 'string' || trip.icon.length > 32)) || !Array.isArray(trip.cover) || !Array.isArray(trip.people) || !Array.isArray(trip.items) || !Number.isInteger(trip.length) || trip.length < 1 || trip.length > 60) return
-    if (![trip.start, trip.end].every(date => typeof date === 'string' && (!date || /^\d{4}-\d{2}-\d{2}$/.test(date) && !isNaN(Date.parse(date))))) return
+    if (![trip.start, trip.end].every(date => typeof date === 'string' && (!date || /^\d{4}-\d{2}-\d{2}$/.test(date) && new Date(date).toISOString().slice(0, 10) === date))) return
     if (typeof trip.destination !== 'string' || typeof trip.type !== 'string'
       || !['Confirmed', 'Planning', 'Idea', 'Completed', 'Happening', 'Cancelled'].includes(trip.status)
       || !trip.people.every(person => person && typeof person.name === 'string' && typeof person.initials === 'string'
         && ['confirmed', 'in', 'maybe', 'invited', 'out'].includes(person.rsvp) && (person.role == null || typeof person.role === 'string'))
       || !trip.items.every(item => item && Number.isInteger(item.day) && typeof item.title === 'string'
         && typeof item.id === 'string' && ['Morning', 'Midday', 'Afternoon', 'Evening', 'Late night'].includes(item.block)
-        && [item.time, item.address, item.area, item.kind].every(value => value == null || typeof value === 'string'))) return
-    return { ...previewShape(trip, false), id: code, inviteCode: code }
+        && [item.time, item.address, item.area, item.kind, item.notes].every(value => value == null || typeof value === 'string')
+        && (item.duration == null || (Number.isFinite(item.duration) && item.duration >= 0)))) return
+    const safe = previewShape({ ...blankTrip(code, trip.name), ...trip, stays: [], arrivals: [], departures: [], hiddenItineraryStops: [] }, mode)
+    return { ...blankTrip(code, trip.name), ...safe, inviteCode: code }
   } catch { return undefined }
 }
-function makeSnapshot(trip: Trip, details: boolean) {
-  const data = new TextEncoder().encode(JSON.stringify(previewShape(trip, details)))
-  return btoa(Array.from(data, byte => String.fromCharCode(byte)).join(''))
+function makeSnapshot(trip: Trip, mode: 'join' | 'view') {
+  const data = new TextEncoder().encode(JSON.stringify(previewShape(trip, mode)))
+  return btoa(Array.from(data, byte => String.fromCharCode(byte)).join('')).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 function ShareLink({ url, title, note }: { url: string; title: string; note?: string }) {
   const [copied, setCopied] = useState<boolean>()
@@ -81,12 +94,17 @@ function shareDialog(open: OpenSheet, title: string, url: string, note?: string)
   open(title, () => <ShareLink key={url} title={title} url={url} note={note} />)
 }
 function SharedPlan({ trip }: { trip: Trip }) {
+  const stops = itineraryStops(trip)
   return <section className="stack" aria-label="Shared itinerary">
     <h2 className="interface-title">Itinerary</h2>
     {Array.from({ length: trip.length }, (_, day) => {
-      const items = trip.items.filter(item => item.day === day)
-      return <section className="card compact stack" key={day}><h3>Day {day + 1}</h3>
-        {items.map(item => <div key={item.id}><strong>{item.title}</strong><small>{[item.time, item.address || item.area].filter(Boolean).join(' · ')}</small></div>)}
+      const items = stops.filter(item => item.day === day)
+      return <section className="card compact stack" key={day}><h3>{dayName(trip, day)}</h3>
+        {items.map(item => <div className="rule shared-stop" key={item.id}>
+          <strong>{item.title}</strong>
+          <small>{[timeLabel(item.time) || item.block, activityDuration(item), item.area, item.address].filter(Boolean).join(' · ')}</small>
+          {item.notes && <p className="pin-note">{item.notes}</p>}
+        </div>)}
         {!items.length && <p className="muted">Nothing scheduled.</p>}
       </section>
     })}
@@ -111,6 +129,7 @@ function normalizeDemoTrip(trip: Trip): Trip {
 
 export default function App() {
   const [path, setPath] = useState(() => currentRoute())
+  const [hash, setHash] = useState(() => location.hash)
   const [trips, saveTrips] = useStored<Trip[]>('joliday-trips-v1', demoTrips)
   const [localProfile, saveLocalProfile] = useStored('joliday-profile-v1', profileDefault)
   const [session, setSession] = useState<Session | null>()
@@ -147,17 +166,18 @@ export default function App() {
       if (replace) history.replaceState(history.state, '', url)
       else history.pushState({ jolidayPrevious: true }, '', url)
     }
-    setPath(currentRoute()); close(); setCreate(undefined); scroll.current?.scrollTo({ top: 0 })
+    setPath(currentRoute()); setHash(location.hash); close(); setCreate(undefined); scroll.current?.scrollTo({ top: 0 })
   }
   const backFrom = (fallback: string) => {
     if (history.state?.jolidayPrevious) history.back()
     else go(fallback)
   }
   useEffect(() => {
-    const pop = () => { setPath(currentRoute()); setCreate(undefined); close(); scroll.current?.scrollTo({ top: 0 }) }
+    const pop = () => { setPath(currentRoute()); setHash(location.hash); setCreate(undefined); close(); scroll.current?.scrollTo({ top: 0 }) }
     const limited = () => say('Browser storage is full. Remove a large photo and try again.')
-    addEventListener('popstate', pop); addEventListener('joliday-storage-error', limited)
-    return () => { removeEventListener('popstate', pop); removeEventListener('joliday-storage-error', limited); clearTimeout(timeout.current) }
+    const hashChanged = () => setHash(location.hash)
+    addEventListener('hashchange', hashChanged); addEventListener('popstate', pop); addEventListener('joliday-storage-error', limited)
+    return () => { removeEventListener('hashchange', hashChanged); removeEventListener('popstate', pop); removeEventListener('joliday-storage-error', limited); clearTimeout(timeout.current) }
   }, [])
 
   useEffect(() => {
@@ -195,13 +215,14 @@ export default function App() {
     return () => { alive = false; ++syncGeneration.current; clearTimeout(debounce); void client.removeChannel(events); window.removeEventListener('focus', onFocus) }
   }, [cloudUser])
   useEffect(() => {
-    if (!cloud || location.hash || !/^\/(join|shared)\/[a-f0-9-]{36}$/i.test(path)) return
+    if (!cloud || !/^\/(join|shared)\/[a-f0-9-]{36}$/i.test(path)) return
     let alive = true
     const [, kind, code] = path.split('/')
     void cloud.rpc('preview_trip', { code, itinerary: kind === 'shared' }).then(({ data }) => {
       if (!alive) return
       if (!data) { setExternalPreview({ key: path }); return }
-      const trip = { ...blankTrip(data.id, data.name), ...data, inviteCode: undefined, people: [], cover: data.cover?.length === 3 ? data.cover : nyc.cover, items: data.items }
+      const trip: Trip = { ...blankTrip(data.id, data.name), ...data, inviteCode: undefined, people: [],
+        cover: [...new Set([...(data.cover || []).filter(validImage), ...coverFor(data.destination || '')])].slice(0, 3) }
       setExternalPreview({ key: path, trip, organizer: data.organizer, count: data.count })
     })
     return () => { alive = false }
@@ -219,6 +240,7 @@ export default function App() {
     const role = cloudTrips.find(entry => entry.trip.id === trip.id)?.meta.role
     if (cloud && cloudUser && (mode === 'join' || role === 'organizer' || role === 'co_organizer')) {
       try {
+        await queue.current
         let code = trip.inviteCode
         if (mode === 'view') {
           const result = await cloud.rpc('set_itinerary_share', { tid: trip.id, enabled: true })
@@ -227,14 +249,14 @@ export default function App() {
           void refreshCloud(cloudUser).catch(cloudError)
         }
         shareDialog(open, mode === 'join' ? 'Invite friends' : 'Share itinerary', publicOrigin + appPath((mode === 'join' ? '/join/' : '/shared/') + code),
-          mode === 'join' ? 'Friends can preview the trip from this link. They can review the itinerary before signing in to join.' : 'Share this link with a friend so they can view or remix the activity plan. Stay and travel details are omitted.')
+          mode === 'join' ? 'Anyone with the link can preview scheduled activities and activity notes before signing in to join.' : 'Share this link with a friend so they can view or remix the activity plan. Stay and travel details are omitted.')
       } catch (error) { cloudError(error) }
       return
     }
     const path = mode === 'join' ? '/join/' : '/shared/'
-    const url = publicOrigin + appPath(path + (mode === 'join' ? trip.inviteCode || trip.id : trip.shareCode || trip.id)) + '#' + makeSnapshot(trip, mode === 'view')
+    const url = publicOrigin + appPath(path + (mode === 'join' ? trip.inviteCode || trip.id : trip.shareCode || trip.id)) + '#' + makeSnapshot(trip, mode)
     shareDialog(open, mode === 'join' ? 'Invite friends' : 'Share itinerary', url, mode === 'join'
-      ? 'Friends can preview the trip here. They can open the included itinerary and save a copy in their browser.'
+      ? 'Anyone with the link can preview scheduled activities and activity notes. Create a new link after editing the itinerary.'
       : 'Friends can view or remix this snapshot. Stay details, travel details, and booking notes are omitted.')
   }
   function updateTrip(id: string, change: (trip: Trip) => Trip) {
@@ -284,6 +306,15 @@ export default function App() {
   const recap = base === 'trip' && (section === 'recap' || section === 'story')
   const story = recap && section === 'story' && !!routeTrip?.photos?.length
   const active = base === 'plans' || base === 'calendar' ? '/plans' : base === 'world' ? '/world' : (base === 'you' || base === 'rewind') ? '/you' : '/'
+  const privateTestRoute = import.meta.env.DEV && import.meta.env.VITE_ENABLE_PRIVATE_GUATEMALA_TEST === 'true'
+    && demo && path === '/private-test/guatemala-2027'
+  const [privateTemplate, setPrivateTemplate] = useState<Template>()
+  const [privateTemplateError, setPrivateTemplateError] = useState(false)
+  useEffect(() => {
+    if (import.meta.env.DEV && privateTestRoute) {
+      void import('./guatemala2027').then(module => setPrivateTemplate(module.guatemala2027), () => setPrivateTemplateError(true))
+    }
+  }, [privateTestRoute])
   const selectedTemplate = templates.find(template => template.id === id)
 
   async function saveTrip(initial: Trip, budget: string) {
@@ -333,6 +364,12 @@ export default function App() {
     page = <Home trips={demo && response === 'invited' ? visible : all} person={person} photo={profile.photo} prompts={<TripPrompts trips={visible} go={go} owner={cloudUser} />} ideasOnly={base === 'saved-ideas'} demo={demo} declined={demo ? visible.filter(trip => trip.people.some(member => member.name === 'You' && member.rsvp === 'out')).concat(response === 'out' && !visible.some(trip => trip.id === 'tulum') ? [tulum] : []) : declined} revise={tripId => openRsvp(open, 'Can’t make it', value => setRsvpForTrip(tripId, value))} pending={demo && response === 'invited'} respond={rsvp => { saveResponse(rsvp); say(rsvp === 'in' ? 'You’re in!' : rsvp === 'maybe' ? 'Marked as maybe.' : 'Response saved.') }} go={go} create={() => startCreate()} />
   } else if (base === 'plans' || base === 'calendar') {
     page = <Plans trips={all.filter(trip => !trip.people.some(member => member.name === 'You' && member.rsvp === 'out'))} go={go} open={open} demo={demo} />
+  } else if (privateTestRoute) {
+    page = privateTemplate ? <div className="screen stack">
+      <Header title={privateTemplate.title} subtitle="Personal test trip" back={() => go('/')} />
+      <p>Create a copy in this browser to test your itinerary.</p>
+      <button className="primary left" onClick={() => startCreate(privateTemplate, undefined, 'planning')}>Create personal test trip</button>
+    </div> : <div className="screen"><Header title={privateTemplateError ? 'Personal test trip unavailable' : 'Opening personal test trip…'} back={() => go('/')} /></div>
   } else if (base === 'world' && !id) {
     page = <Explore go={go} profile={profile} trips={visible} />
   } else if (base === 'world' && selectedTemplate) {
@@ -374,12 +411,14 @@ export default function App() {
     } />
   } else if (base === 'shared' || base === 'join') {
     const remotePreview = externalPreview?.key === path ? externalPreview : undefined
-    const localSnapshot = demo || base === 'shared' ? readSnapshot(id) : undefined
+    const localSnapshot = demo || base === 'shared' ? readSnapshot(id, base === 'join' ? 'join' : 'view', hash) : undefined
     const cached = all.find(trip => (base === 'join' ? trip.inviteCode : trip.shareCode) === id)
-    const preview = localSnapshot || remotePreview?.trip || (cached ? previewShape(cached, base === 'shared') : undefined)
+    const preview = localSnapshot || remotePreview?.trip || (cached ? { ...blankTrip(cached.id, cached.name), ...previewShape(cached, base === 'join' ? 'join' : 'view') } : undefined)
+    const travelerCount = remotePreview?.count ?? preview?.people.filter(member => member.rsvp !== 'out').length ?? 0
+    const organizer = remotePreview?.organizer || preview?.people.find(member => member.role === 'Organizer')?.name
     page = <div className="screen">{preview ? <><Header title={preview.name} subtitle={base === 'join' ? 'You’re invited' : 'Shared itinerary'} back={() => go('/')} /><PreviewTrip trip={preview} />
       {base === 'join' && cloud && cloudUser && !cloudProfile ? <ProfileForm profile={{ ...profile, name: profile.name === 'Traveler' ? '' : profile.name }} save={saveProfile} /> : base === 'join' && cloud && !cloudUser && attemptedRsvp?.startsWith(id + ':') ? <AuthForm title="Sign in to respond" /> : base === 'join' ? <>
-        <p className="muted">{remotePreview?.organizer || (preview.people.find(member => member.role === 'Organizer')?.name === 'You' ? 'A friend' : preview.people.find(member => member.role === 'Organizer')?.name || 'A friend')} invited you · {remotePreview?.count ?? preview.people.filter(member => member.rsvp !== 'out').length} travelers</p>
+        <p className="muted">{organizer && organizer !== 'You' ? organizer : 'A friend'} invited you · {travelerCount} {travelerCount === 1 ? 'traveler' : 'travelers'}</p>
         <div className="button-row">{([['in', 'Going'], ['maybe', 'Tentative'], ['out', 'Can’t make it']] as const).map(([rsvp, label]) => <button key={rsvp} className={rsvp === 'in' ? 'primary' : 'btn-outline'} onClick={() => {
           if (cloud && !cloudUser) { const pending = id + ':' + rsvp; sessionStorage.setItem('joliday-pending-rsvp', pending); setAttemptedRsvp(pending); return }
           open('Your response', finish => <form className="form-stack" onSubmit={event => {
@@ -390,20 +429,31 @@ export default function App() {
               if (result.error) throw result.error
               await refreshCloud(cloudUser)
               sessionStorage.removeItem('joliday-pending-rsvp'); setAttemptedRsvp(undefined)
-              finish(); go(rsvp === 'out' ? '/' : '/trip/' + result.data); say('Response saved.')
+              finish(); go(rsvp === 'out' ? '/' : '/trip/' + result.data + '/plan/day/0'); say('Response saved.')
             }).catch(cloudError)
             return
           }
-          if (rsvp !== 'out') {
-            saveLocalProfile({ ...profile, name, city })
-            const joined = { ...preview, status: 'Planning' as const, people: [...preview.people.map(person => person.name === 'You' ? { ...person, name: 'Organizer' } : person), { name: 'You', initials: name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase(), rsvp, city }] }
-            saveTrips(current => current.some(trip => trip.id === joined.id) ? current : [...current, joined])
-          }
-          finish(); go(rsvp === 'out' ? '/' : '/trip/' + preview.id); say('Response saved in this browser.')
+          const guest: Person = { name: 'You', initials: name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase(), rsvp, city }
+          if (rsvp !== 'out') saveLocalProfile({ ...profile, name, city })
+          saveTrips(current => {
+            const existing = current.find(trip => trip.id === preview.id)
+            if (existing?.people.some(member => member.name === 'You' && member.role === 'Organizer')) return current
+            if (!existing && rsvp === 'out') return current
+            const incomingIds = preview.items.map(item => item.id)
+            const imported = new Set([...(existing?.inviteSnapshotItemIds || []), ...incomingIds])
+            const joined: Trip = { ...preview, ...existing,
+              status: existing?.status || 'Planning',
+              items: [...preview.items, ...(existing?.items || []).filter(item => !imported.has(item.id))],
+              inviteSnapshotItemIds: incomingIds,
+              people: [...preview.people.map(person => person.name === 'You' ? { ...person, name: 'Organizer' } : person), guest],
+            }
+            return existing ? current.map(trip => trip.id === joined.id ? joined : trip) : [...current, joined]
+          })
+          finish(); go(rsvp === 'out' ? '/' : '/trip/' + preview.id + '/plan/day/0'); say('Response saved in this browser.')
         }}><label>Your name<input name="name" required maxLength={80} defaultValue={cloudUser && profile.name !== 'Traveler' ? profile.name : ''} /></label><FormLocationField label="Departure city" mode="city" name="city" initial={cloudUser ? profile.city : ''} />{!cloudUser && <label className="checkbox"><input type="checkbox" required /> I’m 18 or older</label>}<button className="primary">Save response</button></form>)
         }}>{label}</button>)}</div>
-        <SharedPlan trip={preview} />
-      </> : <><div className="button-row"><button className="btn-outline" onClick={() => mapSheet(open, preview)}><Map size={18} /> Itinerary map</button><button className="primary" onClick={() => remix(preview)}>Remix itinerary</button></div><SharedPlan trip={preview} /></>}
+      </> : <div className="button-row"><button className="btn-outline" onClick={() => mapSheet(open, preview)}><Map size={18} /> Itinerary map</button><button className="primary" onClick={() => remix(preview)}>Remix itinerary</button></div>}
+      <SharedPlan trip={preview} />
     </> : <><Header title={cloud && !remotePreview && /^[a-f0-9-]{36}$/i.test(id) ? 'Opening trip…' : 'Link unavailable'} back={() => go('/')} />{(!cloud || remotePreview || !/^[a-f0-9-]{36}$/i.test(id)) && <p>This invitation or itinerary link is incomplete or expired.</p>}</>}</div>
   } else if ((base === 'trip' || base === 'activity') && routeTrip) {
     const trip = routeTrip
@@ -462,7 +512,7 @@ export default function App() {
             }} />) : undefined} />}
       </div>
     } else {
-      const tabs = [['Overview', ''], ['Itinerary', '/plan'], ['Votes', '/votes'], ['People', '/people']]
+      const tabs = [['Overview', ''], ['Itinerary', '/plan'], ['To-Dos', '/votes'], ['People', '/people']]
       const current = section === 'arrivals' || section === 'departures' ? 'people' : section || ''
       const attending = trip.people.filter(member => ['in', 'confirmed'].includes(member.rsvp)).length
       page = <div className="screen trip-screen">
@@ -472,7 +522,7 @@ export default function App() {
         <PlanningAccess mode={trip.planningMode} onChange={isOrganizer ? mode => updateTrip(trip.id, current =>
           current.planningMode === mode ? current : { ...current, planningMode: mode }) : undefined} />
         {current === 'plan' ? <Itinerary key={trip.id + (dayIndex ?? '')} {...planner} initialDay={dayIndex != null && Number.isInteger(Number(dayIndex)) && Number(dayIndex) >= -1 && Number(dayIndex) < trip.length ? Number(dayIndex) : undefined} />
-          : current === 'votes' ? <Votes {...props} /> : current === 'people' ? <People key={trip.id + section} {...props} /> : <Overview {...props} />}
+          : current === 'votes' ? <ToDos {...props} /> : current === 'people' ? <People key={trip.id + section} {...props} /> : <Overview {...props} />}
       </div>
     }
   } else {

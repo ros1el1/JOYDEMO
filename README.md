@@ -13,7 +13,11 @@ npm run dev
 
 Vite runs on port 5173 by default. Run `npm run build` for type checks and a production build. Serve `dist/` with an SPA fallback to `index.html` so direct links to trips, templates, and invitations work. The production build registers an offline service worker.
 
-By default the app opens in demo mode. Changes stay in the browser. Demo invitation and itinerary links both contain a snapshot of the planned activities. Friends can preview the plan and save a local copy with an RSVP. Create a new link after editing the itinerary to share the latest snapshot. Private budgets and booking confirmations never enter those links. Demo photos are generated illustrations of the destinations and food shown in the mockups.
+By default the app opens in demo mode. Changes stay in the browser. Demo invitation links include scheduled activities and their notes. Friends can preview the plan and save a local copy with an RSVP. Read-only itinerary links share a limited activity snapshot. Create a new link after editing the itinerary to share the latest snapshot. Both links can be opened by anyone who has the URL. Private budget and booking confirmation fields are excluded. Demo photos are generated illustrations of the destinations and food shown in the mockups.
+
+### Personal Guatemala 2027 test trip
+
+To create a personal browser-local copy, run `VITE_ENABLE_PRIVATE_GUATEMALA_TEST=true npm run dev -- --host 127.0.0.1` in demo mode and open `/private-test/guatemala-2027` on the local development server. The public Explore catalog includes the generic Guatemala itinerary.
 
 ## Build for GitHub Pages
 

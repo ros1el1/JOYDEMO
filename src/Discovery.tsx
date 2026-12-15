@@ -2,7 +2,7 @@ import { photoPath } from './paths'
 import { useRef, useState } from 'react'
 import { addDays, addMonths, endOfMonth, format, parseISO, startOfMonth } from 'date-fns'
 import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Compass, Download, Globe, ImagePlus, MapPin, Plane, Play, Search, Share, Sparkles } from 'lucide-react'
-import { dayBlocks, images, me, templates, tripTypes, vibes, type Person, type Template, type Trip, profileDefault } from './data'
+import { dayBlocks, images, isReferenceScreenshot, me, templates, tripTypes, vibes, type Person, type Template, type Trip, profileDefault } from './data'
 import { Avatar, Badge, Cover, External, Header, Segmented, dates, flights, googleRoute, safeUrl, statusOf, readPhoto, timeLabel } from './ui'
 import type { Notify, OpenSheet } from './Planner'
 import { useStored } from './storage'
@@ -53,7 +53,7 @@ export function exploreCover(template: Template, trips: Trip[]) {
   const destination = template.destination.toLowerCase()
   const city = (value: string) => value.split(',')[0].trim().toLowerCase().replace(/\bnyc\b|new york city/, 'new york')
   const photos = trips.filter(trip => statusOf(trip) !== 'Cancelled').flatMap(trip => (trip.photos || [])
-    .filter(photo => city(photo.place || trip.destination) === city(destination)).map(photo => photo.src))
+    .filter(photo => city(photo.place || trip.destination) === city(destination)).map(photo => photo.src).filter(photo => !isReferenceScreenshot(photo)))
   const reference = recapDestinations.find(entry => city(entry.place) === city(destination))
   return [...new Set([...photos, ...(reference ? [reference.photo] : []), ...template.cover])].slice(0, 3)
 }

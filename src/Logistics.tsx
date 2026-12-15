@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO, subMonths } from 'date-fns'
 import { ArrowUpRight, CalendarDays, Hotel, MapPin, Plane } from 'lucide-react'
-import { coverFor, uid, type Poll, type Stay, type Trip } from './data'
+import { coverFor, tripCover, uid, type Poll, type Stay, type Trip } from './data'
 import { LocationField } from './LocationField'
 import { budgetSummary, money } from './planning'
 import { PollCard, cast, patchPoll, type ChangeTrip, type Notify, type OpenSheet } from './Planner'
@@ -91,8 +91,8 @@ export function Stays({ trip, change, open, notify, canEdit }: { trip: Trip; cha
 export function TripForm({ trip, save, editStay }: { trip: Trip; editStay?: () => void; save: (fn: (trip: Trip) => Trip) => void }) {
   const [error, setError] = useState('')
   const [destination, setDestination] = useState(trip.destination)
-  const [cover, setCover] = useState(trip.cover)
-  const [customCover, setCustomCover] = useState(trip.cover[0]?.startsWith('data:'))
+  const [cover, setCover] = useState(() => tripCover(trip))
+  const [customCover, setCustomCover] = useState(trip.cover.some(photo => photo.startsWith('data:')))
   const [start, setStart] = useState(trip.start)
   const [end, setEnd] = useState(trip.end)
   const [month, setMonth] = useState(trip.targetMonth || '')
