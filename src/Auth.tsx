@@ -11,6 +11,7 @@ export function AuthForm({ title, onAuth, onError }: { title?: string; onAuth?: 
   const [stage, setStage] = useState<'entry' | 'verify' | 'sent'>('entry')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const redirectTo = location.origin + location.pathname + location.search
   async function submit(event: FormEvent) {
     event.preventDefault()
     setError(''); setBusy(true)
@@ -21,7 +22,7 @@ export function AuthForm({ title, onAuth, onError }: { title?: string; onAuth?: 
         if (result.error) throw result.error
         onAuth?.()
       } else if (type === 'Email') {
-        const result = await cloud.auth.signInWithOtp({ email: value.trim(), options: { emailRedirectTo: location.origin + location.pathname, data: { age_confirmed: true } } })
+        const result = await cloud.auth.signInWithOtp({ email: value.trim(), options: { emailRedirectTo: redirectTo, data: { age_confirmed: true } } })
         if (result.error) throw result.error
         setStage('sent')
       } else {
@@ -34,7 +35,7 @@ export function AuthForm({ title, onAuth, onError }: { title?: string; onAuth?: 
   async function oauth(provider: 'google' | 'apple') {
     if (!cloud || !allowed) return
     sessionStorage.setItem('joliday-age-confirmed', 'true')
-    const result = await cloud.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } })
+    const result = await cloud.auth.signInWithOAuth({ provider, options: { redirectTo } })
     if (result.error) { setError(result.error.message); onError?.(result.error.message) }
   }
   return <div className="stack">

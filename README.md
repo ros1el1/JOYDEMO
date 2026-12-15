@@ -13,7 +13,7 @@ npm run dev
 
 Vite runs on port 5173 by default. Run `npm run build` for type checks and a production build. Serve `dist/` with an SPA fallback to `index.html` so direct links to trips, templates, and invitations work. The production build registers an offline service worker.
 
-By default the app opens in demo mode. Changes stay in the browser. Demo invitation links include scheduled activities and their notes. Friends can preview the plan and save a local copy with an RSVP. Read-only itinerary links share a limited activity snapshot. Create a new link after editing the itinerary to share the latest snapshot. Both links can be opened by anyone who has the URL. Private budget and booking confirmation fields are excluded. Demo photos are generated illustrations of the destinations and food shown in the mockups.
+By default the app opens in demo mode. Changes stay in the browser. Demo invitation links open at the app’s main URL and carry the scheduled activities and notes in the part after `#`. Copy the entire link when sharing. Friends can preview the plan and save a local copy with an RSVP. Read-only itinerary links share a limited activity snapshot. Create a new link after editing the itinerary to share the latest snapshot. Both links can be opened by anyone who has the URL. Private budget and booking confirmation fields are excluded. Demo photos are generated illustrations of the destinations and food shown in the mockups.
 
 ### Personal Guatemala 2027 test trip
 
@@ -36,7 +36,9 @@ In GitHub Pages settings, configure a domain you control and point its DNS recor
 3. Configure the site URL and auth redirect allowlist in Supabase. Enable email magic links, and configure phone SMS, Google, or Apple if you want those sign-in options.
 4. For place search, deploy the `places` Edge Function, add the `GOOGLE_PLACES_API_KEY` secret in Supabase, and set `VITE_ENABLE_PLACES_SEARCH=true`. Enable the Places API (New) for that key. The function requires an authenticated user and limits them to 30 searches an hour.
 
-When these settings are present, accounts use their own trip list. Invitees can open a limited preview, sign in, and RSVP. Trip data and ballots are shared through Supabase. Individual budgets stay in a separate owner-only table. The group’s rounded ceiling is returned after three attending members submit budgets.
+In connected mode, Supabase Auth supplies the account ID. Postgres stores profiles in `profiles`, trips and itineraries in `trips`, and roles and RSVPs in `trip_members`. Row-level security limits full trip access to members. An invite URL contains only a random trip code. It opens a limited preview and returns the guest to the same invite after sign-in. The RSVP adds that account to the trip, so the trip appears on other devices using the same account. Individual budgets stay in a separate owner-only table. The group’s rounded ceiling is returned after three attending members submit budgets.
+
+Demo trips stay in the browser where they were created. Connected mode starts with the account’s trip list and does not automatically import existing demo trips.
 
 ## Integrations
 

@@ -1,4 +1,4 @@
-import { appPath, currentRoute } from './paths'
+import { appPath, currentRoute, sharePagePath } from './paths'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Download, Link2, Map, Plus, Share2, X } from 'lucide-react'
 import { austin, blankTrip, coverFor, images, lisbon, me, nyc, pastTrips, profileDefault, templates, tulum, type Person, type RSVP, type Template, type Trip } from './data'
@@ -138,7 +138,7 @@ export default function App() {
   const [cloudProfile, setCloudProfile] = useState<typeof profileDefault>()
   const [cloudState, setCloudState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [attemptedRsvp, setAttemptedRsvp] = useState<string | undefined>(() => sessionStorage.getItem('joliday-pending-rsvp') || undefined)
-  const [externalPreview, setExternalPreview] = useState<{ key: string; trip?: Trip; organizer?: string; count?: number }>()
+  const [externalPreview, setExternalPreview] = useState<{ key: string; trip?: Trip; organizer?: string; count?: number; failed?: boolean }>()
   const profile = demo ? localProfile : cloudProfile || { ...profileDefault, name: typeof session?.user.user_metadata.full_name === 'string' ? session.user.user_metadata.full_name : 'Traveler', city: '', styles: [], since: String(new Date().getFullYear()) }
   const syncGeneration = useRef(0)
   const cloudUser = session?.user.id
@@ -161,8 +161,9 @@ export default function App() {
   const open: OpenSheet = (title, render) => setSheet({ title, render })
   const close = () => setSheet(undefined)
   const go = (target: string, replace = false) => {
-    const url = appPath(target)
-    if (location.pathname + location.hash !== url) {
+    const share = /^\/(join|shared)\/([a-z0-9-]+)(#.*)?$/i.exec(target)
+    const url = share ? sharePagePath(share[1] === 'join' ? 'join' : 'shared', share[2]) + (share[3] || '') : appPath(target)
+    if (location.pathname + location.search + location.hash !== url) {
       if (replace) history.replaceState(history.state, '', url)
       else history.pushState({ jolidayPrevious: true }, '', url)
     }
@@ -218,8 +219,9 @@ export default function App() {
     if (!cloud || !/^\/(join|shared)\/[a-f0-9-]{36}$/i.test(path)) return
     let alive = true
     const [, kind, code] = path.split('/')
-    void cloud.rpc('preview_trip', { code, itinerary: kind === 'shared' }).then(({ data }) => {
+    void cloud.rpc('preview_trip', { code, itinerary: kind === 'shared' }).then(({ data, error }) => {
       if (!alive) return
+      if (error) { setExternalPreview({ key: path, failed: true }); return }
       if (!data) { setExternalPreview({ key: path }); return }
       const trip: Trip = { ...blankTrip(data.id, data.name), ...data, inviteCode: undefined, people: [],
         cover: [...new Set([...(data.cover || []).filter(validImage), ...coverFor(data.destination || '')])].slice(0, 3) }
@@ -237,6 +239,7 @@ export default function App() {
     setPath('/create'); setCreate({ template, previous, initialMode }); close(); scroll.current?.scrollTo({ top: 0 })
   }
   async function shareTrip(trip: Trip, mode: 'join' | 'view') {
+    const kind = mode === 'join' ? 'join' : 'shared'
     const role = cloudTrips.find(entry => entry.trip.id === trip.id)?.meta.role
     if (cloud && cloudUser && (mode === 'join' || role === 'organizer' || role === 'co_organizer')) {
       try {
@@ -248,15 +251,16 @@ export default function App() {
           code = result.data
           void refreshCloud(cloudUser).catch(cloudError)
         }
-        shareDialog(open, mode === 'join' ? 'Invite friends' : 'Share itinerary', publicOrigin + appPath((mode === 'join' ? '/join/' : '/shared/') + code),
+        if (!code) throw new Error('The trip link could not be created. Try again.')
+        shareDialog(open, mode === 'join' ? 'Invite friends' : 'Share itinerary', publicOrigin + sharePagePath(kind, code),
           mode === 'join' ? 'Anyone with the link can preview scheduled activities and activity notes before signing in to join.' : 'Share this link with a friend so they can view or remix the activity plan. Stay and travel details are omitted.')
       } catch (error) { cloudError(error) }
       return
     }
-    const path = mode === 'join' ? '/join/' : '/shared/'
-    const url = publicOrigin + appPath(path + (mode === 'join' ? trip.inviteCode || trip.id : trip.shareCode || trip.id)) + '#' + makeSnapshot(trip, mode)
+    const code = mode === 'join' ? trip.inviteCode || trip.id : trip.shareCode || trip.id
+    const url = publicOrigin + sharePagePath(kind, code) + '#' + makeSnapshot(trip, mode)
     shareDialog(open, mode === 'join' ? 'Invite friends' : 'Share itinerary', url, mode === 'join'
-      ? 'Anyone with the link can preview scheduled activities and activity notes. Create a new link after editing the itinerary.'
+      ? 'Anyone with the link can preview scheduled activities and activity notes. Copy the full link, and create a new one after editing the itinerary.'
       : 'Friends can view or remix this snapshot. Stay details, travel details, and booking notes are omitted.')
   }
   function updateTrip(id: string, change: (trip: Trip) => Trip) {
@@ -347,7 +351,7 @@ export default function App() {
       const value = String(new FormData(event.currentTarget).get('invite') || '').trim()
       try {
         const url = new URL(value, location.origin)
-        const route = currentRoute(url.pathname)
+        const route = currentRoute(url.pathname, url.search)
         if (![location.origin, publicOrigin].includes(url.origin) || !/^\/join\/[a-z0-9-]+$/i.test(route)) throw new Error()
         close(); go(route + url.hash)
       } catch { say('Paste a Joliday invitation link.') }
@@ -454,7 +458,14 @@ export default function App() {
         }}>{label}</button>)}</div>
       </> : <div className="button-row"><button className="btn-outline" onClick={() => mapSheet(open, preview)}><Map size={18} /> Itinerary map</button><button className="primary" onClick={() => remix(preview)}>Remix itinerary</button></div>}
       <SharedPlan trip={preview} />
-    </> : <><Header title={cloud && !remotePreview && /^[a-f0-9-]{36}$/i.test(id) ? 'Opening trip…' : 'Link unavailable'} back={() => go('/')} />{(!cloud || remotePreview || !/^[a-f0-9-]{36}$/i.test(id)) && <p>This invitation or itinerary link is incomplete or expired.</p>}</>}</div>
+    </> : <>
+      <Header title={cloud && !remotePreview && /^[a-f0-9-]{36}$/i.test(id) ? 'Opening trip…' : 'Link unavailable'} back={() => go('/')} />
+      {remotePreview?.failed ? <div className="stack">
+        <p>Couldn’t load the trip. Check your connection and try again.</p>
+        <button className="btn-outline left" onClick={() => location.reload()}>Try again</button>
+      </div> : demo ? <p>Ask the organizer to copy and resend the full link from Joliday.</p>
+        : (remotePreview || !/^[a-f0-9-]{36}$/i.test(id)) && <p>This invitation or itinerary link is incomplete or expired.</p>}
+    </>}</div>
   } else if ((base === 'trip' || base === 'activity') && routeTrip) {
     const trip = routeTrip
     const meta = cloudTrips.find(entry => entry.trip.id === id)?.meta
